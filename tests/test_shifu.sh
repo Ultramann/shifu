@@ -1633,6 +1633,36 @@ test_shifu_env_chain_empty_first_beats_set_second() {
   shifu_assert_equal token "$TOKEN" ""
 }
 
+shifu_test_env_help_cmd() {
+  shifu_cmd_name env-help
+  shifu_cmd_subs shifu_test_env_help_leaf_cmd
+  shifu_cmd_optd :defer: -G --global-host =GLOBAL_HOST -- GLOBAL_HOST gh.example "Deferred host"
+}
+
+shifu_test_env_help_leaf_cmd() {
+  shifu_cmd_name leaf
+  shifu_cmd_func no_op
+  shifu_cmd_optd -H --host =GH_HOST -- HOST github.com "GitHub host"
+  shifu_cmd_optr -t --token =TOKEN =GH_TOKEN -- TOKEN "Auth token"
+  shifu_cmd_opto -c --color =COLORIZE -- COLOR auto always "Colorize output"
+}
+
+test_shifu_env_help() {
+  actual=$(shifu_run shifu_test_env_help_cmd leaf --help 2>&1)
+  shifu_assert_string_contains help_defer "$actual" 'Deferred host
+    Default: gh.example
+    Env Var: GLOBAL_HOST'
+  shifu_assert_string_contains help_optd "$actual" 'GitHub host
+    Default: github.com
+    Env Var: GH_HOST'
+  shifu_assert_string_contains help_optr "$actual" 'Auth token
+    Required
+    Env Var: TOKEN, GH_TOKEN'
+  shifu_assert_string_contains help_opto "$actual" 'Colorize output
+    Default: auto
+    Env Var: COLORIZE'
+}
+
 # Testing utilities
 shifu_skip_test() {
   # skip current test, or parameterized case
