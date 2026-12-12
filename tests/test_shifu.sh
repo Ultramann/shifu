@@ -1645,6 +1645,8 @@ shifu_test_env_help_leaf_cmd() {
   shifu_cmd_optd -H --host =GH_HOST -- HOST github.com "GitHub host"
   shifu_cmd_optr -t --token =TOKEN =GH_TOKEN -- TOKEN "Auth token"
   shifu_cmd_opto -c --color =COLORIZE -- COLOR auto always "Colorize output"
+  shifu_cmd_argr TARGET "target positional"
+  shifu_cmd_cpte one two
 }
 
 test_shifu_env_help() {
@@ -1661,6 +1663,20 @@ test_shifu_env_help() {
   shifu_assert_string_contains help_opto "$actual" 'Colorize output
     Default: auto
     Env Var: COLORIZE'
+}
+
+test_shifu_env_comp_names_exclude_env() {
+  shifu_comp_option_names=""
+  shifu_cmd=shifu_test_env_help_leaf_cmd
+  shifu_current_word="-"
+  _shifu_complete_option_names
+  shifu_assert_strings_equal collected "-H --host -t --token -c --color -h --help" "$shifu_comp_option_names"
+}
+
+test_shifu_env_comp_value_after_env_option() {
+  expected="one two"
+  actual=$(_shifu_complete shifu_test_env_help_leaf_cmd --shifu-complete cur_word -H alpha)
+  shifu_assert_strings_equal completion "$expected" "$actual"
 }
 
 # Testing utilities
