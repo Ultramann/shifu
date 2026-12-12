@@ -998,11 +998,11 @@ _shifu_complete_option_names() {
 }
 
 _shifu_collect_option_names() {
-  [ "$1" = -- ] && return
-  _shifu_list_append shifu_comp_option_names "$1"
-  shift
-  while [ $# -gt 1 -a "$1" != -- ]; do
-    shifu_comp_option_names="$shifu_comp_option_names $1"
+  while [ $# -gt 1 ] && [ "$1" != -- ]; do
+    case "$1" in
+      =*) ;;
+      *) _shifu_list_append shifu_comp_option_names "$1" ;;
+    esac
     shift
   done
 }
