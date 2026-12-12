@@ -1327,7 +1327,8 @@ _shifu_var_default() {
 
 _shifu_resolve_env() {
   shifu_env_found=false
-  for shifu_e in $shifu_opt_env; do
+  _shifu_set_for_looping shifu_env_list shifu_opt_env
+  for shifu_e in $shifu_env_list; do
     if eval "[ \"\${$shifu_e+set}\" = set ]"; then
       eval "shifu_env_val=\"\$$shifu_e\""
       shifu_env_found=true
