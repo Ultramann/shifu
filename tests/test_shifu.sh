@@ -1679,6 +1679,18 @@ test_shifu_env_comp_value_after_env_option() {
   shifu_assert_strings_equal completion "$expected" "$actual"
 }
 
+shifu_test_env_bad_name_cmd() {
+  shifu_cmd_name env-bad-name
+  shifu_cmd_func no_op
+  shifu_cmd_optd -x =1BAD -- X default_x "bad env name"
+}
+
+test_shifu_env_invalid_name_errors() {
+  actual=$(shifu_run shifu_test_env_bad_name_cmd 2>&1)
+  shifu_assert_non_zero exit_code $?
+  shifu_assert_string_contains error "$actual" "Invalid environment variable name: =1BAD"
+}
+
 # Testing utilities
 shifu_skip_test() {
   # skip current test, or parameterized case

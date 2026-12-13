@@ -419,6 +419,7 @@ _shifu_opt_build() {
   while [ $# -gt 0 ] && [ "$1" != -- ]; do
     case "$1" in
       "="*)
+        _shifu_validate_env_name "${1#=}"
         shifu_opt_env="${shifu_opt_env:+$shifu_opt_env }${1#=}"
         ;;
       *)
@@ -461,6 +462,13 @@ _shifu_validate_flag() {
   case "$1" in
     -*) ;;
     *) _shifu_error "Option flags must start with - or --, got: $1" ;;
+  esac
+}
+
+_shifu_validate_env_name() {
+  case "$1" in
+    ''|[!a-zA-Z_]*|*[!a-zA-Z0-9_]*)
+      _shifu_error "Invalid environment variable name: =$1" ;;
   esac
 }
 
