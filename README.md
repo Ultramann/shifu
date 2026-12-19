@@ -580,7 +580,7 @@ There are six option and argument declaration functions:
 | Argument | `shifu_cmd_argr` | Required positional argument |
 | Argument | `shifu_cmd_args` | Remaining arguments          |
 
-Option functions (`shifu_cmd_optb`, `shifu_cmd_optd`, `shifu_cmd_opto`, `shifu_cmd_optr`) parse flagged arguments into variables. They take one or more flags (e.g. `-v`, `--verbose`) before a required `--` separator, followed by parsing configuration. Argument functions (`shifu_cmd_argr`, `shifu_cmd_args`) parse positional arguments by order of declaration.
+Option functions (`shifu_cmd_optb`, `shifu_cmd_optd`, `shifu_cmd_opto`, `shifu_cmd_optr`) parse flagged arguments into variables. They take one or more flags (e.g. `-v`, `--verbose`) and, for single-value options, `=ENV_VAR` [environment variables](#environment-variables) before a required `--` separator, followed by parsing configuration. Argument functions (`shifu_cmd_argr`, `shifu_cmd_args`) parse positional arguments by order of declaration.
 
 All option and argument functions accept a `variable` argument, the shell variable name that will be set when parsing, and a `help` string used in generated help output.
 
@@ -750,6 +750,30 @@ Option functions called in a parent command require a mode as the first argument
   ```txt
   cli --config myconfig sub
   ```
+
+##### Environment variables
+
+Options declared with `shifu_cmd_optd`, `shifu_cmd_opto`, and `shifu_cmd_optr` can be set from one or more environment variables by listing `=ENV_VAR` with the flags before the `--` separator. Precedence is `flag > environment variable > default`.
+
+```sh
+shifu_cmd_optd -o --output =OUTPUT -- OUTPUT out.txt "Output file"
+```
+
+```sh
+cli                                  # OUTPUT=out.txt
+OUTPUT=log.txt cli                   # OUTPUT=log.txt
+OUTPUT=log.txt cli --output out.log  # OUTPUT=out.log
+```
+
+Rules:
+1. Multiple `=ENV_VAR` tokens can be listed (e.g. `=ENV_VAR =ENV`); they are checked in declaration order and the first set variable is used, even if it is empty (`""`)
+1. Generated help lists the environment variable names in declaration order on an `Env Var:` line
+1. Required options (`shifu_cmd_optr`) have no default and still error if neither the flag nor an environment variable is set
+1. Not supported on `shifu_cmd_optb`, `shifu_cmd_argr`, or `shifu_cmd_args`
+1. Configuration errors
+   1. Declaring only `=ENV_VAR` tokens without at least one `-`/`--` flag
+   1. Invalid shell identifier used for `ENV_VAR`
+   1. Combining `=ENV_VAR` with repeatable (`...`) flags on `shifu_cmd_optd`
 
 ##### Positional and remaining argument declaration rules
 
