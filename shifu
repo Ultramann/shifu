@@ -1349,44 +1349,15 @@ _shifu_guard_arg_order() {
 }
 
 # parsed variable registration: seed a declared option/arg's shell variable
-#   _shifu_var_default <name> <value>   set a var to its pre-parse default
-#   _shifu_var_require <name> <flags>   mark a var required, naming its flags
-#   _shifu_var_require_pos <name>       mark a positional required
-#   _shifu_var_list <name> <first>      seed a repeatable (list) var
+#   _shifu_var_default <name> <value>       set a var to its pre-parse default
+#   _shifu_var_require <name> <flags>       mark a var required, naming its flags
+#   _shifu_var_require_pos <name>           mark a positional required
+#   _shifu_var_list <name> <first>          seed a repeatable (list) var
+#   _shifu_var_env_default <name> <value>   set a var from env if set, else default
+#   _shifu_var_env_seed <name>              set a var from env if set, else leave unset
 
 _shifu_var_default() {
   _shifu_var_set "$1" "$2"
-}
-
-_shifu_resolve_env() {
-  shifu_env_found=false
-  _shifu_set_for_looping shifu_env_list shifu_opt_env
-  for shifu_e in $shifu_env_list; do
-    if eval "[ \"\${$shifu_e+set}\" = set ]"; then
-      eval "shifu_env_val=\"\$$shifu_e\""
-      shifu_env_found=true
-      break
-    fi
-  done
-}
-
-_shifu_var_env_default() {
-  if [ -n "${shifu_opt_env:-}" ]; then
-    _shifu_resolve_env
-    if [ "$shifu_env_found" = true ]; then
-      _shifu_var_set "$1" "$shifu_env_val"
-      return
-    fi
-  fi
-  _shifu_var_set "$1" "$2"
-}
-
-_shifu_var_env_seed() {
-  [ -n "${shifu_opt_env:-}" ] || return 0
-  _shifu_resolve_env
-  if [ "$shifu_env_found" = true ]; then
-    _shifu_var_set "$1" "$shifu_env_val"
-  fi
 }
 
 _shifu_var_require() {
@@ -1406,11 +1377,39 @@ _shifu_var_list() {
   _shifu_var_set "${1}_LIST" "${2:+$2$shifu_list_delim}"
 }
 
+_shifu_var_env_default() {
+  if _shifu_resolve_env; then
+    _shifu_var_set "$1" "$shifu_env_val"
+  else
+    _shifu_var_set "$1" "$2"
+  fi
+}
+
+_shifu_var_env_seed() {
+  if _shifu_resolve_env; then
+    _shifu_var_set "$1" "$shifu_env_val"
+  fi
+}
+
 _shifu_var_set() {
   eval "$1=\"$2\"" > /dev/null 2>&1
   [ $? -eq 0 ] && return 0
   _shifu_error "Invalid variable name: $1"
 }
+
+_shifu_resolve_env() {
+  [ -n "${shifu_opt_env:-}" ] || return 1
+  _shifu_set_for_looping shifu_env_list shifu_opt_env
+  for shifu_e in $shifu_env_list; do
+    if eval "[ \"\${$shifu_e+set}\" = set ]"; then
+      eval "shifu_env_val=\"\$$shifu_e\""
+      return 0
+    fi
+  done
+  return 1
+}
+
+# string/list helpers
 
 _shifu_append_on_new_line() {
   eval "$1=\"\$$1
@@ -1429,6 +1428,8 @@ _shifu_set_for_looping() {
 _shifu_list_append() {
   eval "$1=\"\${$1:-}\${$1:+ }$2\""
 }
+
+# error and debug helpers
 
 _shifu_error_if_invalid_arg_order() {
   [ $2 -eq 0 ] && return
