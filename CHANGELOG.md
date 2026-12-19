@@ -11,6 +11,7 @@ The format is based on [keep a changelog](https://keepachangelog.com/en/1.1.0/),
 * `shifu_cmd_opto`: an optional-value option; the flag may be omitted, take a value, or appear bare. The `<bare_value>` argument sets the form: a literal (a bare flag sets the variable to the literal, a value attaches with `=`), `:greedy:` (a bare flag sets no value, `--flag value` and `--flag=value` both set one), or `:strict:` (a value attaches with `=` only, a bare flag sets no value) ([#61])
 * `shifu_bare_opt`: returns 0 when an optional-value flag is passed bare, 1 otherwise ([#61])
 * Non-leaf command help now includes a `Usage` line, e.g. `cmd [OPTIONS] SUBCOMMAND` ([#66])
+* Environment variables: `shifu_cmd_optd`, `shifu_cmd_opto`, and `shifu_cmd_optr` can now read their value from one or more environment variables by listing `=ENV_VAR` with the flags before `--`. Precedence is `flag > environment variable > default`, the first set variable in declaration order is used (even if empty), and generated help lists the variable names on an `Env Var:` line ([#68])
 
 ### Fixed
 
@@ -64,6 +65,7 @@ The format is based on [keep a changelog](https://keepachangelog.com/en/1.1.0/),
 [0.2.0]: https://github.com/Ultramann/shifu/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/Ultramann/shifu/releases/tag/v0.1.0
 
+[#68]: https://github.com/Ultramann/shifu/pull/68
 [#66]: https://github.com/Ultramann/shifu/pull/66
 [#65]: https://github.com/Ultramann/shifu/pull/65
 [#61]: https://github.com/Ultramann/shifu/pull/61
