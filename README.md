@@ -595,7 +595,7 @@ All option and argument functions accept a `variable` argument, the shell variab
   ```sh
   shifu_cmd_optb -v --verbose -- VERBOSE false true "Verbose output"
   ```
-  ```txt
+  ```sh
   cli             # VERBOSE=false
   cli --verbose   # VERBOSE=true
   ```
@@ -611,7 +611,7 @@ All option and argument functions accept a `variable` argument, the shell variab
   ```sh
   shifu_cmd_optd -o --output -- OUTPUT "out" "Output file"
   ```
-  ```txt
+  ```sh
   cli                   # OUTPUT=out
   cli --output result   # OUTPUT=result
   ```
@@ -627,7 +627,7 @@ All option and argument functions accept a `variable` argument, the shell variab
     ```sh
     shifu_cmd_optd -i --item -- ITEM... "" "List of items"
     ```
-    ```txt
+    ```sh
     cli                          # ITEM has no values
     cli --item a --item b -i c   # ITEM has values: a, b, c
     ```
@@ -646,7 +646,7 @@ All option and argument functions accept a `variable` argument, the shell variab
     ```sh
     shifu_cmd_opto --color -- COLOR auto always "When to colorize output"
     ```
-    ```txt
+    ```sh
     cli               # COLOR=auto
     cli --color=none  # COLOR=none
     cli --color none  # COLOR=always, "none" not consumed as the value
@@ -660,7 +660,7 @@ All option and argument functions accept a `variable` argument, the shell variab
     ```sh
     shifu_cmd_opto --color -- COLOR auto :greedy: "When to colorize output"
     ```
-    ```txt
+    ```sh
     cli               # COLOR=auto
     cli --color=none  # COLOR=none
     cli --color none  # COLOR=none
@@ -673,7 +673,7 @@ All option and argument functions accept a `variable` argument, the shell variab
     ```sh
     shifu_cmd_opto --color -- COLOR auto :strict: "When to colorize output"
     ```
-    ```txt
+    ```sh
     cli               # COLOR=auto
     cli --color=none  # COLOR=none
     cli --color none  # shifu_bare_opt COLOR is true, "none" not consumed as the value
@@ -692,7 +692,7 @@ All option and argument functions accept a `variable` argument, the shell variab
   ```sh
   shifu_cmd_optr -e --env -- ENV "Operating environment"
   ```
-  ```txt
+  ```sh
   cli             # error: missing required option
   cli --env dev   # ENV=dev
   ```
@@ -708,7 +708,7 @@ All option and argument functions accept a `variable` argument, the shell variab
   ```sh
   shifu_cmd_argr TARGET "Target to process"
   ```
-  ```txt
+  ```sh
   cli              # error: missing required argument
   cli myfile.txt   # TARGET=myfile.txt
   ```
@@ -724,7 +724,7 @@ All option and argument functions accept a `variable` argument, the shell variab
   ```sh
   shifu_cmd_args "Additional arguments"
   ```
-  ```txt
+  ```sh
   cli                 # $@ is empty
   cli one two three   # $@=(one two three)
   ```
@@ -740,14 +740,14 @@ Option functions called in a parent command require a mode as the first argument
   ```sh
   shifu_cmd_optb :defer: -v --verbose -- VERBOSE false true "Verbose output"
   ```
-  ```txt
+  ```sh
   cli sub --verbose
   ```
 * `:eager:` - option parsing happens before subcommand dispatch, so the option must be provided before the subcommand name
   ```sh
   shifu_cmd_optd :eager: -c --config -- CONFIG "default" "Config file"
   ```
-  ```txt
+  ```sh
   cli --config myconfig sub
   ```
 
