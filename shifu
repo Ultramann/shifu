@@ -24,9 +24,11 @@
 #     function to run (leaf cmd only)
 #
 # Option and argument functions
-# > options in non-leaf cmds require scope as first arg:
-# > * :eager: - parsed before subcommand dispatch
-# > * :defer: - parsing deferred to the leaf
+# > options in non-leaf cmds require scope as first arg
+# >   * :eager: - parsed before subcommand dispatch
+# >   * :defer: - parsing deferred to the leaf
+# > single-value options (optd, opto, optr) accept =ENV_VAR with <flags>
+# >   * precedence: flag > env > default
 #
 #   shifu_cmd_optb [scope] <flags> -- <var> <default> <set_value> <help>
 #     binary option, sets <var> to <set_value> when present
