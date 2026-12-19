@@ -518,6 +518,12 @@ _shifu_env_display() {
   done
 }
 
+_shifu_append_default_help() {
+  if [ -n "$2" ]; then
+    eval "$1=\"\$$1\n    Default: \$2\""
+  fi
+}
+
 _shifu_append_env_help() {
   _shifu_env_display
   [ -n "$shifu_env_display" ] && \
@@ -651,7 +657,8 @@ _shifu_cmd_optd() {
       _shifu_opt_help_parse "$@"
       shift $shifu_opt_count
       _shifu_error_if_invalid_arg_order "$1" $shifu_help_stage
-      shifu_help_options="$shifu_help_options [$1]\n    $3\n    Default: $2"
+      shifu_help_options="$shifu_help_options [$1]\n    $3"
+      _shifu_append_default_help shifu_help_options "$2"
       _shifu_append_env_help shifu_help_options
       ;;
     $shifu_mode_args_run)
@@ -670,7 +677,8 @@ _shifu_cmd_optd() {
         _shifu_case_arm_value "$1"
       fi
       if [ "$shifu_arg_scope" = defer ]; then
-        shifu_defer_help="${shifu_defer_help:-} [$1]\n    $3\n    Default: $2"
+        shifu_defer_help="${shifu_defer_help:-} [$1]\n    $3"
+        _shifu_append_default_help shifu_defer_help "$2"
         _shifu_append_env_help shifu_defer_help
       fi
       ;;
@@ -700,7 +708,8 @@ _shifu_cmd_opto() {
       _shifu_opt_help_parse "$@"
       shift $shifu_opt_count
       _shifu_error_if_invalid_arg_order "$1" $shifu_help_stage
-      shifu_help_options="$shifu_help_options [$1]\n    $4\n    Default: $2"
+      shifu_help_options="$shifu_help_options [$1]\n    $4"
+      _shifu_append_default_help shifu_help_options "$2"
       _shifu_append_env_help shifu_help_options
       ;;
     $shifu_mode_args_run)
@@ -715,7 +724,8 @@ _shifu_cmd_opto() {
         *) _shifu_case_arm_opto_literal "$1" "$3" ;;
       esac
       if [ "$shifu_arg_scope" = defer ]; then
-        shifu_defer_help="${shifu_defer_help:-} [$1]\n    $4\n    Default: $2"
+        shifu_defer_help="${shifu_defer_help:-} [$1]\n    $4"
+        _shifu_append_default_help shifu_defer_help "$2"
         _shifu_append_env_help shifu_defer_help
       fi
       ;;
