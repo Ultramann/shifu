@@ -492,14 +492,6 @@ _shifu_help_case_pattern() {
   done
 }
 
-_shifu_help_display_flags() {
-  shifu_help_display=""
-  _shifu_set_for_looping shifu_help_flags_list shifu_help_flags
-  for shifu_help_flag in $shifu_help_flags_list; do
-    shifu_help_display="${shifu_help_display:+$shifu_help_display, }$shifu_help_flag"
-  done
-}
-
 _shifu_help_short_chars() {
   shifu_help_short=""
   _shifu_set_for_looping shifu_help_flags_list shifu_help_flags
@@ -508,26 +500,6 @@ _shifu_help_short_chars() {
       -?) _shifu_append_short shifu_help_short "${shifu_help_flag#-}" ;;
     esac
   done
-}
-
-_shifu_env_display() {
-  shifu_env_display=""
-  _shifu_set_for_looping shifu_env_list shifu_opt_env
-  for shifu_e in $shifu_env_list; do
-    shifu_env_display="${shifu_env_display:+$shifu_env_display, }$shifu_e"
-  done
-}
-
-_shifu_append_default_help() {
-  if [ -n "$2" ]; then
-    eval "$1=\"\$$1\n    Default: \$2\""
-  fi
-}
-
-_shifu_append_env_help() {
-  _shifu_env_display
-  [ -n "$shifu_env_display" ] && \
-    eval "$1=\"\$$1\n    Env Var: \$shifu_env_display\""
 }
 
 _shifu_opt_help_parse() {
@@ -1417,6 +1389,36 @@ _shifu_resolve_env() {
     fi
   done
   return 1
+}
+
+# help formatting
+
+_shifu_help_display_flags() {
+  shifu_help_display=""
+  _shifu_set_for_looping shifu_help_flags_list shifu_help_flags
+  for shifu_help_flag in $shifu_help_flags_list; do
+    shifu_help_display="${shifu_help_display:+$shifu_help_display, }$shifu_help_flag"
+  done
+}
+
+_shifu_env_display() {
+  shifu_env_display=""
+  _shifu_set_for_looping shifu_env_list shifu_opt_env
+  for shifu_e in $shifu_env_list; do
+    shifu_env_display="${shifu_env_display:+$shifu_env_display, }$shifu_e"
+  done
+}
+
+_shifu_append_default_help() {
+  if [ -n "$2" ]; then
+    eval "$1=\"\$$1\n    Default: \$2\""
+  fi
+}
+
+_shifu_append_env_help() {
+  _shifu_env_display
+  [ -n "$shifu_env_display" ] && \
+    eval "$1=\"\$$1\n    Env Var: \$shifu_env_display\""
 }
 
 # string/list helpers
