@@ -17,6 +17,7 @@ The format is based on [keep a changelog](https://keepachangelog.com/en/1.1.0/),
 
 * Improved error shown when a required option declared on a non-leaf command with `:eager:` is missing. The error is now reported at that command, whose help lists the option, instead of at the leaf command whose help does not; and it lists the option's flags and the command ([#65])
 * Non-leaf command help no longer lists deferred options, which cannot be supplied at that command; they still appear in the help for leaf subcommands ([#66])
+* Help for options with a default now omits `Default:` when the default is empty, `""` ([#69])
 
 ## [0.2.1] - 2026-08-16
 
@@ -65,6 +66,7 @@ The format is based on [keep a changelog](https://keepachangelog.com/en/1.1.0/),
 [0.2.0]: https://github.com/Ultramann/shifu/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/Ultramann/shifu/releases/tag/v0.1.0
 
+[#69]: https://github.com/Ultramann/shifu/pull/69
 [#68]: https://github.com/Ultramann/shifu/pull/68
 [#66]: https://github.com/Ultramann/shifu/pull/66
 [#65]: https://github.com/Ultramann/shifu/pull/65

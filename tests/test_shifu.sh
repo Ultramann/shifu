@@ -1691,6 +1691,40 @@ test_shifu_env_invalid_name_errors() {
   shifu_assert_string_contains error "$actual" "Invalid environment variable name: =1BAD"
 }
 
+shifu_test_help_empty_default_cmd() {
+  shifu_cmd_name empty-default
+  shifu_cmd_subs shifu_test_help_empty_default_leaf_cmd
+  shifu_cmd_optd :defer: -D --defer-optd -- DEFER_OPTD "" "Deferred empty optd"
+  shifu_cmd_opto :defer: -O --defer-opto -- DEFER_OPTO "" :strict: "Deferred empty opto"
+}
+
+shifu_test_help_empty_default_leaf_cmd() {
+  shifu_cmd_name leaf
+  shifu_cmd_func no_op
+  shifu_cmd_optd -d --optd -- OPTD "" "Empty optd"
+  shifu_cmd_optd -e --optd-env =MY_VAR -- OPTD_ENV "" "Empty optd with env"
+  shifu_cmd_opto -o --opto -- OPTO "" always "Empty opto"
+}
+
+test_shifu_help_empty_default() {
+  expected='Options
+  -d, --optd [OPTD]
+    Empty optd
+  -e, --optd-env [OPTD_ENV]
+    Empty optd with env
+    Env Var: MY_VAR
+  -o, --opto [OPTO]
+    Empty opto
+  -D, --defer-optd [DEFER_OPTD]
+    Deferred empty optd
+  -O, --defer-opto [DEFER_OPTO]
+    Deferred empty opto
+  -h, --help
+    Show this help'
+  actual=$(shifu_run shifu_test_help_empty_default_cmd leaf --help 2>&1)
+  shifu_assert_strings_equal help_message "$expected" "$actual"
+}
+
 # Testing utilities
 shifu_skip_test() {
   # skip current test, or parameterized case
