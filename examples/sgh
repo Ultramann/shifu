@@ -26,7 +26,7 @@ api_cmd() {
   cmd_optd -X --method   -- METHOD    AUTO "The HTTP method for the request (AUTO is GET, or POST when --input is set)"
   cmd_optd -H --header   -- HEADER... "" "Add a HTTP request header in key:value format"
   cmd_optd    --input    -- INPUT     "" "The file to use as body for the HTTP request (use \"-\" to read from standard input)"
-  cmd_optd    --hostname -- HOSTNAME  AUTO "The GitHub hostname for the request (AUTO is github.com or the GH_HOST environment variable)"
+  cmd_optd    --hostname =GH_HOST -- HOSTNAME github.com "The GitHub hostname for the request"
   cmd_argr ENDPOINT "GitHub API endpoint path or \"graphql\""
 }
 
@@ -58,7 +58,7 @@ issue_cmd() {
   cmd_subs issue_list_cmd issue_view_cmd
   cmd_help "Manage issues"
 
-  cmd_optd :defer: -R --repo -- REPO "current repo" "Select another repository using the [HOST/]OWNER/REPO format"
+  cmd_optd :defer: -R --repo =GH_REPO -- REPO "current repo" "Select another repository using the [HOST/]OWNER/REPO format"
 }
 
 issue_list_cmd() {
@@ -86,7 +86,7 @@ pr_cmd() {
   cmd_subs pr_list_cmd pr_view_cmd
   cmd_help "Manage pull requests"
 
-  cmd_optd :defer: -R --repo -- REPO "current repo" "Select another repository using the [HOST/]OWNER/REPO format"
+  cmd_optd :defer: -R --repo =GH_REPO -- REPO "current repo" "Select another repository using the [HOST/]OWNER/REPO format"
 }
 
 pr_list_cmd() {
@@ -148,7 +148,6 @@ api_call() {
     curl_call="$curl_call --data-binary \"@$INPUT\""
   fi
 
-  [ "$HOSTNAME" = "AUTO" ] && HOSTNAME="${GH_HOST:-github.com}"
   case "$HOSTNAME" in
     github.com) api_host="api.github.com"; api_path="" ;;
     *)          api_host="$HOSTNAME";      api_path="/api/v3" ;;
