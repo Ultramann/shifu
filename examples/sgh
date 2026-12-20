@@ -342,6 +342,7 @@ deletions:\t\(.deletions)
 }
 
 # helpers
+## repo
 _resolve_repo() {
   [ -n "$REPO" ] && [ "$REPO" != "current repo" ] && return
   origin_url=$(git config --get remote.origin.url)
@@ -356,7 +357,7 @@ _resolve_repo() {
   REPO="${REPO%.git}"
 }
 
-## api
+## rest
 _update_query() {
   [ -z "$2" ] && return
   [ -z "$query" ] && query="?" || query="$query&"
@@ -379,16 +380,7 @@ _gh_api() {
   printf "%s" "$result"
 }
 
-_gql_repo() {
-  local owner="${REPO%/*}" name="${REPO#*/}"
-  gql_q="$gql_q repository(owner: \"$owner\", name: \"$name\") { $1 }"
-}
-
-_gql_search() {
-  local alias="$1" search_q="$2" on_type="$3" fields="$4"
-  gql_q="$gql_q $alias: search(query: \"$search_q\", type: ISSUE, first: 100) { nodes { ... on $on_type { $fields } } }"
-}
-
+## graphql
 _gh_graphql() {
   [ -f "$auth_file" ] && auth_token=$(cat "$auth_file")
   body=$(jq -n --arg q "$1" '{query: $q}')
@@ -404,30 +396,14 @@ _gh_graphql() {
   printf "%s" "$result"
 }
 
-json_issue_fields="assignees author body comments createdAt labels milestone number state stateReason title updatedAt url"
-json_pr_fields="additions assignees author body comments createdAt deletions labels mergeable number reviewDecision state statusCheckRollup title updatedAt url"
+_gql_repo() {
+  local owner="${REPO%/*}" name="${REPO#*/}"
+  gql_q="$gql_q repository(owner: \"$owner\", name: \"$name\") { $1 }"
+}
 
-_check_json() {
-  local allowed="$1" requested f
-  if bare_opt JSON; then
-    printf 'Specify one or more comma-separated fields for `--json`:\n' >&2
-    printf '  %s\n' $allowed >&2
-    exit 1
-  fi
-  [ -z "$JSON" ] && return
-  IFS=', ' read -ra requested <<< "$JSON"
-  for f in "${requested[@]}"; do
-    [ -z "$f" ] && continue
-    case " $allowed " in
-      *" $f "*) ;;
-      *)
-        printf 'Unknown JSON field: "%s"\n' "$f" >&2
-        printf 'Available fields:\n' >&2
-        printf '  %s\n' $allowed >&2
-        exit 1
-        ;;
-    esac
-  done
+_gql_search() {
+  local alias="$1" search_q="$2" on_type="$3" fields="$4"
+  gql_q="$gql_q $alias: search(query: \"$search_q\", type: ISSUE, first: 100) { nodes { ... on $on_type { $fields } } }"
 }
 
 # populate gql & proj variables with values from gql_<f> / proj_<f> variables
@@ -446,7 +422,7 @@ _gql_build() {
   proj="{${projs%, }}"
 }
 
-### graphql fragments / projections
+### fragments / projections
 gql_author='author { login ... on User { id name } ... on Bot { id } }'
 proj_author='author: {
   id: (.author.id // ""),
@@ -528,6 +504,33 @@ proj_comments='comments: (
     reactionGroups: [.reactionGroups[] | select(.users.totalCount > 0)]
   })
 )'
+
+## json
+json_issue_fields="assignees author body comments createdAt labels milestone number state stateReason title updatedAt url"
+json_pr_fields="additions assignees author body comments createdAt deletions labels mergeable number reviewDecision state statusCheckRollup title updatedAt url"
+
+_check_json() {
+  local allowed="$1" requested f
+  if bare_opt JSON; then
+    printf 'Specify one or more comma-separated fields for `--json`:\n' >&2
+    printf '  %s\n' $allowed >&2
+    exit 1
+  fi
+  [ -z "$JSON" ] && return
+  IFS=', ' read -ra requested <<< "$JSON"
+  for f in "${requested[@]}"; do
+    [ -z "$f" ] && continue
+    case " $allowed " in
+      *" $f "*) ;;
+      *)
+        printf 'Unknown JSON field: "%s"\n' "$f" >&2
+        printf 'Available fields:\n' >&2
+        printf '  %s\n' $allowed >&2
+        exit 1
+        ;;
+    esac
+  done
+}
 
 ## formatting
 _table() {
