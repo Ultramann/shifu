@@ -616,7 +616,7 @@ All option and argument functions accept a `variable` argument, the shell variab
   cli --output result   # OUTPUT=result
   ```
 * Repeatable flag
-  * Suffix the variable name with `...` to make the flag repeatable: each time it is used, its argument is accrued instead of overwriting the previous value
+  * Suffix the variable name with `...` to make the flag repeatable: each time it is used, its argument is accrued instead of erroring as a duplicate option
   * Iterate the accrued arguments with [`shifu_itr_list`](#shifu_itr_list); the variable itself is not assigned the values
   * A non-empty `<default>` becomes the first item in the list, only one default item is supported
   * Signature
