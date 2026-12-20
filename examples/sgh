@@ -94,8 +94,11 @@ pr_checks_cmd() {
   cmd_func pr_checks
   cmd_help "Show CI status for a single pull request"
 
-  cmd_optb    --required -- REQUIRED false true "Only show checks that are required"
-  cmd_opto    --json     -- JSON "" :greedy: "Output JSON with specified fields; omit value to list fields"
+  cmd_optb    --fail-fast -- FAIL_FAST false true "Exit watch mode on first check failure"
+  cmd_optd -i --interval  -- INTERVAL 10 "Refresh interval in seconds in watch mode"
+  cmd_optb    --required  -- REQUIRED false true "Only show checks that are required"
+  cmd_optb    --watch     -- WATCH false true "Watch checks until they finish"
+  cmd_opto    --json      -- JSON "" :greedy: "Output JSON with specified fields; omit value to list fields"
   cmd_args "Pull request number, URL, or branch"
 }
 
@@ -284,84 +287,96 @@ pr_checks() {
     json_proj="map({${json_proj%, }})"
   fi
 
-  out=$(_gh_graphql "query { $gql_q }" | jq -r \
-    --argjson only_req "$REQUIRED" \
-    --argjson as_json "$([ -n "$JSON" ] && echo true || echo false)" '
-    def bucket:
-      if . == "SUCCESS" then "pass"
-      elif . == "SKIPPED" or . == "NEUTRAL" then "skipping"
-      elif . == "CANCELLED" then "cancel"
-      elif IN("PENDING", "QUEUED", "IN_PROGRESS",
-              "WAITING", "EXPECTED", "REQUESTED") then "pending"
-      else "fail" end;
-    def bucket_rank:
-      if . == "fail" then 0 elif . == "pending" then 1
-      elif . == "pass" then 2 elif . == "skipping" then 3 else 4 end;
-    def elapsed:
-      if (.startedAt == "0001-01-01T00:00:00Z")
-         or (.completedAt == "0001-01-01T00:00:00Z") then ""
-      else
-        ((.completedAt | fromdateiso8601)
-         - (.startedAt | fromdateiso8601)) as $s |
-        if $s <= 0 then "0"
-        elif $s >= 3600 then
-          "\($s / 3600 | floor)h\($s % 3600 / 60 | floor)m\($s % 60)s"
-        elif $s >= 60 then "\($s / 60 | floor)m\($s % 60)s"
-        else "\($s)s" end
-      end;
-    (
-      .data.repository.pullRequest.commits.nodes[0]
-        .commit.statusCheckRollup.contexts.nodes // []
-    )
-    | map(select(($only_req | not) or (.isRequired == true)))
-    | map(
-        if .__typename == "CheckRun" then
-          (if .status != "COMPLETED" then .status
-           else (.conclusion // .status) end) as $st |
-          {
-            bucket: ($st | bucket),
-            completedAt: (.completedAt // "0001-01-01T00:00:00Z"),
-            description: "",
-            event: (.checkSuite.workflowRun.event // ""),
-            link: (.detailsUrl // ""),
-            name: .name,
-            startedAt: (.startedAt // "0001-01-01T00:00:00Z"),
-            state: $st,
-            workflow: (.checkSuite.workflowRun.workflow.name // "")
-          }
+  local has_fail has_pending
+  while true; do
+    out=$(_gh_graphql "query { $gql_q }" | jq -r \
+      --argjson only_req "$REQUIRED" \
+      --argjson as_json "$([ -n "$JSON" ] && echo true || echo false)" '
+      def bucket:
+        if . == "SUCCESS" then "pass"
+        elif . == "SKIPPED" or . == "NEUTRAL" then "skipping"
+        elif . == "CANCELLED" then "cancel"
+        elif IN("PENDING", "QUEUED", "IN_PROGRESS",
+                "WAITING", "EXPECTED", "REQUESTED") then "pending"
+        else "fail" end;
+      def bucket_rank:
+        if . == "fail" then 0 elif . == "pending" then 1
+        elif . == "pass" then 2 elif . == "skipping" then 3 else 4 end;
+      def elapsed:
+        if (.startedAt == "0001-01-01T00:00:00Z")
+           or (.completedAt == "0001-01-01T00:00:00Z") then ""
         else
-          {
-            bucket: (.state | bucket),
-            completedAt: (.createdAt // "0001-01-01T00:00:00Z"),
-            description: (.description // ""),
-            event: "",
-            link: (.targetUrl // ""),
-            name: .context,
-            startedAt: (.createdAt // "0001-01-01T00:00:00Z"),
-            state: .state,
-            workflow: ""
-          }
-        end
+          ((.completedAt | fromdateiso8601)
+           - (.startedAt | fromdateiso8601)) as $s |
+          if $s <= 0 then "0"
+          elif $s >= 3600 then
+            "\($s / 3600 | floor)h\($s % 3600 / 60 | floor)m\($s % 60)s"
+          elif $s >= 60 then "\($s / 60 | floor)m\($s % 60)s"
+          else "\($s)s" end
+        end;
+      (
+        .data.repository.pullRequest.commits.nodes[0]
+          .commit.statusCheckRollup.contexts.nodes // []
       )
-    | group_by(.name) | map(sort_by(.startedAt) | last)
-    | if $as_json then
-        sort_by(.startedAt) | reverse | '"${json_proj:-.}"'
-      else
-        sort_by((.bucket | bucket_rank), .name)[]
-        | "\(.name)\t\(.bucket)\t\(elapsed)\t\(.link)\t\(.description)"
-      end') || exit 1
+      | map(select(($only_req | not) or (.isRequired == true)))
+      | map(
+          if .__typename == "CheckRun" then
+            (if .status != "COMPLETED" then .status
+             else (.conclusion // .status) end) as $st |
+            {
+              bucket: ($st | bucket),
+              completedAt: (.completedAt // "0001-01-01T00:00:00Z"),
+              description: "",
+              event: (.checkSuite.workflowRun.event // ""),
+              link: (.detailsUrl // ""),
+              name: .name,
+              startedAt: (.startedAt // "0001-01-01T00:00:00Z"),
+              state: $st,
+              workflow: (.checkSuite.workflowRun.workflow.name // "")
+            }
+          else
+            {
+              bucket: (.state | bucket),
+              completedAt: (.createdAt // "0001-01-01T00:00:00Z"),
+              description: (.description // ""),
+              event: "",
+              link: (.targetUrl // ""),
+              name: .context,
+              startedAt: (.createdAt // "0001-01-01T00:00:00Z"),
+              state: .state,
+              workflow: ""
+            }
+          end
+        )
+      | group_by(.name) | map(sort_by(.startedAt) | last)
+      | if $as_json then
+          sort_by(.startedAt) | reverse | '"${json_proj:-.}"'
+        else
+          sort_by((.bucket | bucket_rank), .name)[]
+          | "\(.name)\t\(.bucket)\t\(elapsed)\t\(.link)\t\(.description)"
+        end') || exit 1
 
-  if [ -n "$JSON" ]; then
-    printf '%s\n' "$out"
-    return
-  fi
+    if [ -n "$JSON" ]; then
+      printf '%s\n' "$out"
+      return
+    fi
 
-  [ -n "$out" ] && printf '%s\n' "$out" \
-    | _table "NAME\tBUCKET\tELAPSED\tURL\tDESCRIPTION"
-  case "$out" in
-    *$'\tfail\t'*)    exit 1 ;;
-    *$'\tpending\t'*) exit 8 ;;
-  esac
+    [ "$WATCH" = true ] && [ -t 1 ] && clear
+    [ -n "$out" ] && printf '%s\n' "$out" \
+      | _table "NAME\tBUCKET\tELAPSED\tURL\tDESCRIPTION"
+
+    has_fail=false; has_pending=false
+    case "$out" in *$'\tfail\t'*)    has_fail=true ;; esac
+    case "$out" in *$'\tpending\t'*) has_pending=true ;; esac
+
+    if [ "$has_fail" = true ] \
+       && { [ "$WATCH" = false ] || [ "$FAIL_FAST" = true ] || [ "$has_pending" = false ]; }; then
+      exit 1
+    fi
+    [ "$has_pending" = false ] && exit 0
+    [ "$WATCH" = false ] && exit 8
+    sleep "$INTERVAL"
+  done
 }
 
 pr_list() {
