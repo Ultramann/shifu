@@ -227,12 +227,12 @@ test_shifu_run_required_args_unset() {
     shifu_assert_string_contains error_message "$actual" "$expected_error"
   }
   shifu_parameterize_test run_test \
-  -- flag        ""  "Required option, -a, is not set for the all command" \
-  -- option      "-a flag_value"  "Required option, --option-req, is not set for the all command" \
+  -- flag        ""  "Missing required option: all -a" \
+  -- option      "-a flag_value"  "Missing required option: all --option-req" \
   -- flag_option "-a flag_value --option-req option_value" \
-                   "Required option, -A/--flag-option-req, is not set for the all command" \
+                   "Missing required option: all -A/--flag-option-req" \
   -- positional  "-a flag_value --option-req option_value --flag-option-req flag_option_value" \
-                   "Missing positional argument POSITIONAL_ARG_1"
+                   "Missing positional argument: POSITIONAL_ARG_1"
 }
 
 shifu_test_options_after_positionals_cmd() {
@@ -381,8 +381,8 @@ test_shifu_run_required_eager_and_defer_options() {
   }
   shifu_parameterize_test run_test \
   -- both_set  "-e eager leaf-three -g defer"  0  ""  "" \
-  -- eager_set "-e eager leaf-three"  1  "Required option, -g/--defer, is not set for the leaf-three command"  "" \
-  -- none_set  "leaf-three"  1  "Required option, -e/--eager, is not set for the required-options command"  "A test required eager arg"
+  -- eager_set "-e eager leaf-three"  1  "Missing required option: leaf-three -g/--defer"  "" \
+  -- none_set  "leaf-three"  1  "Missing required option: required-options -e/--eager"  "A test required eager arg"
 }
 
 shifu_test_option_missing_value_cmd() {
@@ -397,7 +397,7 @@ shifu_test_option_missing_value_cmd() {
 test_shifu_run_option_missing_value() {
   run_test() {
     shifu_test_params option -- "$@"
-    expected="Option $option requires a value"
+    expected="Option missing value: $option"
     actual=$(shifu_run shifu_test_option_missing_value_cmd $option 2>&1)
     exit_code=$?
     shifu_assert_non_zero exit_code $exit_code
@@ -1597,7 +1597,7 @@ test_shifu_env_optr_missing_errors() {
   actual=$(shifu_run shifu_test_env_optr_cmd 2>&1)
   shifu_assert_non_zero exit_code $?
   shifu_assert_string_contains error "$actual" \
-    "Required option, -t/--token, is not set for the env-optr command"
+    "Missing required option: env-optr -t/--token"
 }
 
 shifu_test_env_list_cmd() {
