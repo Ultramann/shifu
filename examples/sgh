@@ -196,10 +196,10 @@ issue_list() {
     _update_query q "$q_val"
     _update_query per_page "$LIMIT"
     _gh_api_query "search/issues" | jq -r '
-      "ID\tSTATE\tTITLE\tLABELS\tUPDATED",
-      (.items[] |
-        (.labels | map(.name) | join(",")) as $labels |
-        "\(.number)\t\(.state | ascii_upcase)\t\(.title)\t\($labels)\t\(.updated_at)")' | _table
+      .items[] |
+        (.labels | map(.name) | join(", ")) as $labels |
+        "\(.number)\t\(.state | ascii_upcase)\t\(.title)\t\($labels)\t\(.updated_at)"' \
+      | _table "ID\tSTATE\tTITLE\tLABELS\tUPDATED"
   fi
 }
 
@@ -211,12 +211,24 @@ issue_view() {
     _gql_repo "issue(number: $ISSUE_NUMBER) { $gql }"
     _gh_graphql "query { $gql_q }" | jq ".data.repository.issue | $proj"
   else
-    _gh_api_query "repos/$REPO/issues/$ISSUE_NUMBER" | \
-      jq -r '"title:\t\(.title)
+    _gql_repo "issue(number: $ISSUE_NUMBER) {
+      title state number body
+      author { login ... on User { name } }
+      labels(first: 100) { nodes { name } }
+      comments { totalCount }
+      assignees(first: 50) { nodes { login } }
+      projectItems(first: 50) { nodes { project { title } } }
+      milestone { title }
+    }"
+    _gh_graphql "query { $gql_q }" | jq -r '.data.repository.issue |
+      "title:\t\(.title)
 state:\t\(.state)
-author:\t\(.user.login)
-labels:\t\([.labels[].name] | join(", "))
-comments:\t\(.comments)
+author:\t\(.author.login)\(if (.author.name // "") != "" then " (\(.author.name))" else "" end)
+labels:\t\(.labels.nodes | map(.name) | join(", "))
+comments:\t\(.comments.totalCount)
+assignees:\t\(.assignees.nodes | map(.login) | join(", "))
+projects:\t\(.projectItems.nodes | map(.project.title) | join(", "))
+milestone:\t\(.milestone.title // "")
 number:\t\(.number)
 --
 \(.body)"'
@@ -246,11 +258,11 @@ pr_list() {
     filter='.[]'
     [ "$STATE" = "merged" ] && filter='.[] | select(.merged_at)'
     _gh_api_query "repos/$REPO/pulls" | \
-      jq -r '"ID\tTITLE\tBRANCH\tSTATE\tCREATED",
-        ('"$filter"' |
-          (if .merged_at then "MERGED" else .state | ascii_upcase end) as $state |
-          (if .head.repo.full_name == .base.repo.full_name then .head.ref else .head.label end) as $branch |
-          "\(.number)\t\(.title)\t\($branch)\t\($state)\t\(.created_at)")' | _table
+      jq -r "$filter"' |
+        (if .merged_at then "MERGED" else .state | ascii_upcase end) as $state |
+        (if .head.repo.full_name == .base.repo.full_name then .head.ref else .head.label end) as $branch |
+        "\(.number)\t\(.title)\t\($branch)\t\($state)\t\(.created_at)"' \
+      | _table "ID\tTITLE\tBRANCH\tSTATE\tCREATED"
   fi
 }
 
@@ -328,14 +340,30 @@ pr_view() {
     _gql_repo "pullRequest(number: $PR_NUMBER) { $gql }"
     _gh_graphql "query { $gql_q }" | jq ".data.repository.pullRequest | $proj"
   else
-    _gh_api_query "repos/$REPO/pulls/$PR_NUMBER" | \
-      jq -r '"title:\t\(.title)
-state:\t\(if .merged then "merged" else .state end)
-author:\t\(.user.login)
+    _gql_repo "pullRequest(number: $PR_NUMBER) {
+      title state number url additions deletions body
+      author { login ... on User { name } }
+      labels(first: 100) { nodes { name } }
+      assignees(first: 50) { nodes { login } }
+      reviewRequests(first: 50) { nodes { requestedReviewer { ... on User { login } ... on Team { name } } } }
+      projectItems(first: 50) { nodes { project { title } } }
+      milestone { title }
+      autoMergeRequest { mergeMethod }
+    }"
+    _gh_graphql "query { $gql_q }" | jq -r '.data.repository.pullRequest |
+      "title:\t\(.title)
+state:\t\(.state)
+author:\t\(.author.login)\(if (.author.name // "") != "" then " (\(.author.name))" else "" end)
+labels:\t\(.labels.nodes | map(.name) | join(", "))
+assignees:\t\(.assignees.nodes | map(.login) | join(", "))
+reviewers:\t\(.reviewRequests.nodes | map(.requestedReviewer.login // .requestedReviewer.name) | join(", "))
+projects:\t\(.projectItems.nodes | map(.project.title) | join(", "))
+milestone:\t\(.milestone.title // "")
 number:\t\(.number)
-url:\t\(.html_url)
+url:\t\(.url)
 additions:\t\(.additions)
 deletions:\t\(.deletions)
+auto-merge:\t\(if .autoMergeRequest then "enabled" else "disabled" end)
 --
 \(.body)"'
   fi
@@ -534,6 +562,15 @@ _check_json() {
 
 ## formatting
 _table() {
+  local header="$1"
+  if [ -t 1 ]; then
+    { printf '%b\n' "$header"; cat; } | _align_table
+  else
+    cat
+  fi
+}
+
+_align_table() {
   local input widths
   input=$(cat)
   [ -z "$input" ] && return
