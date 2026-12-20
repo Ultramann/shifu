@@ -83,10 +83,20 @@ issue_view_cmd() {
 ## pr
 pr_cmd() {
   cmd_name pr
-  cmd_subs pr_list_cmd pr_status_cmd pr_view_cmd
+  cmd_subs pr_checks_cmd pr_list_cmd pr_status_cmd pr_view_cmd
   cmd_help "Manage pull requests"
 
   cmd_optd :defer: -R --repo =GH_REPO -- REPO "current repo" "Select another repository using the [HOST/]OWNER/REPO format"
+}
+
+pr_checks_cmd() {
+  cmd_name checks
+  cmd_func pr_checks
+  cmd_help "Show CI status for a single pull request"
+
+  cmd_optb    --required -- REQUIRED false true "Only show checks that are required"
+  cmd_opto    --json     -- JSON "" :greedy: "Output JSON with specified fields; omit value to list fields"
+  cmd_args "Pull request number, URL, or branch"
 }
 
 pr_list_cmd() {
@@ -251,6 +261,109 @@ number:\t\(.number)
 }
 
 ## pr
+pr_checks() {
+  _check_json "$json_pr_checks_fields"
+  _resolve_repo
+  _resolve_pr "${1:-}"
+
+  local rollup="$gql_statusCheckRollup" req=""
+  if [ "$REQUIRED" = true ]; then
+    req="isRequired(pullRequestNumber: $PR_NUMBER)"
+    rollup="${rollup//completedAt/completedAt $req}"
+    rollup="${rollup//context /context $req }"
+  fi
+  _gql_repo "pullRequest(number: $PR_NUMBER) { $rollup }"
+
+  local json_proj="" out
+  if [ -n "$JSON" ]; then
+    local fields=() f
+    IFS=', ' read -ra fields <<< "$JSON"
+    for f in "${fields[@]}"; do
+      [ -n "$f" ] && json_proj+="$f, "
+    done
+    json_proj="map({${json_proj%, }})"
+  fi
+
+  out=$(_gh_graphql "query { $gql_q }" | jq -r \
+    --argjson only_req "$REQUIRED" \
+    --argjson as_json "$([ -n "$JSON" ] && echo true || echo false)" '
+    def bucket:
+      if . == "SUCCESS" then "pass"
+      elif . == "SKIPPED" or . == "NEUTRAL" then "skipping"
+      elif . == "CANCELLED" then "cancel"
+      elif IN("PENDING", "QUEUED", "IN_PROGRESS",
+              "WAITING", "EXPECTED", "REQUESTED") then "pending"
+      else "fail" end;
+    def bucket_rank:
+      if . == "fail" then 0 elif . == "pending" then 1
+      elif . == "pass" then 2 elif . == "skipping" then 3 else 4 end;
+    def elapsed:
+      if (.startedAt == "0001-01-01T00:00:00Z")
+         or (.completedAt == "0001-01-01T00:00:00Z") then ""
+      else
+        ((.completedAt | fromdateiso8601)
+         - (.startedAt | fromdateiso8601)) as $s |
+        if $s <= 0 then "0"
+        elif $s >= 3600 then
+          "\($s / 3600 | floor)h\($s % 3600 / 60 | floor)m\($s % 60)s"
+        elif $s >= 60 then "\($s / 60 | floor)m\($s % 60)s"
+        else "\($s)s" end
+      end;
+    (
+      .data.repository.pullRequest.commits.nodes[0]
+        .commit.statusCheckRollup.contexts.nodes // []
+    )
+    | map(select(($only_req | not) or (.isRequired == true)))
+    | map(
+        if .__typename == "CheckRun" then
+          (if .status != "COMPLETED" then .status
+           else (.conclusion // .status) end) as $st |
+          {
+            bucket: ($st | bucket),
+            completedAt: (.completedAt // "0001-01-01T00:00:00Z"),
+            description: "",
+            event: (.checkSuite.workflowRun.event // ""),
+            link: (.detailsUrl // ""),
+            name: .name,
+            startedAt: (.startedAt // "0001-01-01T00:00:00Z"),
+            state: $st,
+            workflow: (.checkSuite.workflowRun.workflow.name // "")
+          }
+        else
+          {
+            bucket: (.state | bucket),
+            completedAt: (.createdAt // "0001-01-01T00:00:00Z"),
+            description: (.description // ""),
+            event: "",
+            link: (.targetUrl // ""),
+            name: .context,
+            startedAt: (.createdAt // "0001-01-01T00:00:00Z"),
+            state: .state,
+            workflow: ""
+          }
+        end
+      )
+    | group_by(.name) | map(sort_by(.startedAt) | last)
+    | if $as_json then
+        sort_by(.startedAt) | reverse | '"${json_proj:-.}"'
+      else
+        sort_by((.bucket | bucket_rank), .name)[]
+        | "\(.name)\t\(.bucket)\t\(elapsed)\t\(.link)\t\(.description)"
+      end') || exit 1
+
+  if [ -n "$JSON" ]; then
+    printf '%s\n' "$out"
+    return
+  fi
+
+  [ -n "$out" ] && printf '%s\n' "$out" \
+    | _table "NAME\tBUCKET\tELAPSED\tURL\tDESCRIPTION"
+  case "$out" in
+    *$'\tfail\t'*)    exit 1 ;;
+    *$'\tpending\t'*) exit 8 ;;
+  esac
+}
+
 pr_list() {
   _check_json "$json_pr_fields"
   _resolve_repo
@@ -413,6 +526,33 @@ _resolve_repo() {
   REPO="${REPO%.git}"
 }
 
+_resolve_pr() {
+  local target="${1:-}"
+  if [[ "$target" =~ ^[0-9]+$ ]]; then
+    PR_NUMBER="$target"
+    return
+  fi
+  if [[ "$target" =~ ^https?://[^/]+/([^/]+/[^/]+)/pull/([0-9]+) ]]; then
+    REPO="${BASH_REMATCH[1]}"
+    PR_NUMBER="${BASH_REMATCH[2]}"
+    return
+  fi
+  [ -z "$target" ] && target=$(git rev-parse --abbrev-ref HEAD 2>/dev/null)
+  if [ -z "$target" ]; then
+    printf 'Could not determine pull request\n' >&2
+    exit 1
+  fi
+  local saved_q="$gql_q"
+  gql_q=""
+  _gql_repo "pullRequests(headRefName: \"$target\", states: [OPEN], first: 1) { nodes { number } }"
+  PR_NUMBER=$(_gh_graphql "query { $gql_q }" | jq -r '.data.repository.pullRequests.nodes[0].number // empty')
+  gql_q="$saved_q"
+  if [ -z "$PR_NUMBER" ]; then
+    printf 'No pull request found for branch "%s"\n' "$target" >&2
+    exit 1
+  fi
+}
+
 ## graphql
 _gh_graphql() {
   [ -f "$auth_file" ] && auth_token=$(cat "$auth_file")
@@ -492,7 +632,7 @@ gql_statusCheckRollup='commits(last: 1) {
             __typename
             ... on CheckRun {
               completedAt conclusion detailsUrl name startedAt status
-              checkSuite { workflowRun { workflow { name } } }
+              checkSuite { workflowRun { event workflow { name } } }
             }
             ... on StatusContext {
               context description createdAt state targetUrl
@@ -541,6 +681,7 @@ proj_comments='comments: (
 ## json
 json_issue_fields="assignees author body comments createdAt labels milestone number state stateReason title updatedAt url"
 json_pr_fields="additions assignees author body comments createdAt deletions labels mergeable number reviewDecision state statusCheckRollup title updatedAt url"
+json_pr_checks_fields="bucket completedAt description event link name startedAt state workflow"
 
 _check_json() {
   local allowed="$1" requested f
