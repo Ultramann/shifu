@@ -83,7 +83,7 @@ issue_view_cmd() {
 ## pr
 pr_cmd() {
   cmd_name pr
-  cmd_subs pr_list_cmd pr_view_cmd
+  cmd_subs pr_list_cmd pr_status_cmd pr_view_cmd
   cmd_help "Manage pull requests"
 
   cmd_optd :defer: -R --repo =GH_REPO -- REPO "current repo" "Select another repository using the [HOST/]OWNER/REPO format"
@@ -97,6 +97,15 @@ pr_list_cmd() {
   cmd_optd -s --state -- STATE open "Filter by state: {open|closed|merged|all}"
   cmd_optd -L --limit -- LIMIT 30 "Maximum number of items to fetch"
   cmd_opto    --json  -- JSON "" :greedy: "Output JSON with specified fields; omit value to list fields"
+}
+
+pr_status_cmd() {
+  cmd_name status
+  cmd_func pr_status
+  cmd_help "Show status of relevant pull requests"
+
+  cmd_optb -c --conflict-status -- CONFLICT_STATUS false true "Display the merge conflict status of each pull request"
+  cmd_opto    --json            -- JSON "" :greedy: "Output JSON with specified fields; omit value to list fields"
 }
 
 pr_view_cmd() {
@@ -268,6 +277,72 @@ pr_list() {
   fi
 }
 
+pr_status() {
+  _check_json "$json_pr_fields"
+  local use_local=false branch="" fields
+  if [ -z "$REPO" ] || [ "$REPO" = "current repo" ]; then
+    use_local=true
+    branch=$(git rev-parse --abbrev-ref HEAD 2>/dev/null)
+  fi
+  _resolve_repo
+
+  if [ -n "$JSON" ]; then
+    _gql_build "$JSON"
+    fields="$gql"
+  else
+    fields='number title headRefName reviewDecision mergeable commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }'
+  fi
+
+  _gql_search createdBy "repo:$REPO is:pr is:open author:@me" PullRequest "$fields"
+  _gql_search needsReview "repo:$REPO is:pr is:open review-requested:@me" PullRequest "$fields"
+  if [ "$use_local" = true ] && [ -n "$branch" ]; then
+    _gql_repo "pullRequests(headRefName: \"$branch\", states: [OPEN], first: 1) { nodes { $fields } }"
+  fi
+  query="query { $gql_q }"
+
+  if [ -n "$JSON" ]; then
+    _gh_graphql "$query" | jq '
+      {
+        createdBy: (.data.createdBy.nodes | map('"$proj"')),
+        needsReview: (.data.needsReview.nodes | map('"$proj"'))
+      } + (
+        if (.data.repository.pullRequests.nodes[0] // null) != null then
+          { currentBranch: (.data.repository.pullRequests.nodes[0] | '"$proj"') }
+        else {} end
+      )'
+  else
+    _gh_graphql "$query" | jq -r \
+      --arg repo "$REPO" \
+      --arg branch "$branch" \
+      --argjson show_local "$use_local" \
+      --argjson show_conflict "$CONFLICT_STATUS" '
+      def fmt_pr:
+        (.commits.nodes[0].commit.statusCheckRollup.state // null) as $ci |
+        ([
+          (if $ci == "SUCCESS" then "✓ Checks passing"
+           elif $ci == "PENDING" or $ci == "EXPECTED" then "- Checks pending"
+           elif $ci != null then "× Checks failing" else null end),
+          (if .reviewDecision == "APPROVED" then "✓ Approved"
+           elif .reviewDecision == "CHANGES_REQUESTED" then "× Changes requested"
+           elif .reviewDecision == "REVIEW_REQUIRED" then "- Review required" else null end),
+          (if ($show_conflict | not) then null
+           elif .mergeable == "MERGEABLE" then "✓ No merge conflicts"
+           elif .mergeable == "CONFLICTING" then "× Has merge conflicts"
+           elif .mergeable == "UNKNOWN" then "- Checking merge conflicts" else null end)
+        ] | map(select(. != null))) as $parts |
+        "  #\(.number)  \(.title) [\(.headRefName)]" +
+          (if ($parts | length) > 0 then "\n  " + ($parts | join(" ")) else "" end);
+      def section($title; $empty; $nodes):
+        $title, (if ($nodes | length) > 0 then ($nodes[] | fmt_pr) else "  \($empty)" end), "";
+      [
+        "", "Relevant pull requests in \($repo)", "",
+        (if $show_local then section("Current branch"; "There is no pull request associated with [\($branch)]"; .data.repository.pullRequests.nodes) else empty end),
+        section("Created by you"; "You have no open pull requests"; .data.createdBy.nodes),
+        section("Requesting a code review from you"; "You have no pull requests to review"; .data.needsReview.nodes)
+      ] | .[]'
+  fi
+}
+
 pr_view() {
   _check_json "$json_pr_fields"
   _resolve_repo
@@ -332,6 +407,16 @@ _gh_api() {
   printf "%s" "$result"
 }
 
+_gql_repo() {
+  local owner="${REPO%/*}" name="${REPO#*/}"
+  gql_q="$gql_q repository(owner: \"$owner\", name: \"$name\") { $1 }"
+}
+
+_gql_search() {
+  local alias="$1" search_q="$2" on_type="$3" fields="$4"
+  gql_q="$gql_q $alias: search(query: \"$search_q\", type: ISSUE, first: 100) { nodes { ... on $on_type { $fields } } }"
+}
+
 _gh_graphql() {
   [ -f "$auth_file" ] && auth_token=$(cat "$auth_file")
   body=$(jq -n --arg q "$1" '{query: $q}')
@@ -348,7 +433,7 @@ _gh_graphql() {
 }
 
 json_issue_fields="assignees author body comments createdAt labels milestone number state stateReason title updatedAt url"
-json_pr_fields="additions assignees author body comments createdAt deletions labels number state title updatedAt url"
+json_pr_fields="additions assignees author body comments createdAt deletions labels mergeable number reviewDecision state statusCheckRollup title updatedAt url"
 
 _check_json() {
   local allowed="$1" requested f
@@ -391,20 +476,86 @@ _gql_build() {
 
 ### graphql fragments / projections
 gql_author='author { login ... on User { id name } ... on Bot { id } }'
-proj_author='author: { id: (.author.id // ""), is_bot: (.author | has("name") | not), login: .author.login, name: (.author.name // .author.login) }'
+proj_author='author: {
+  id: (.author.id // ""),
+  is_bot: (.author | has("name") | not),
+  login: .author.login,
+  name: (.author.name // .author.login)
+}'
 
 gql_labels='labels(first: 100) { nodes { id name description color } }'
 proj_labels='labels: .labels.nodes'
 
 gql_assignees='assignees(first: 50) { nodes { id login name } }'
-proj_assignees='assignees: (.assignees.nodes | map({id, is_bot: false, login, name: (.name // .login)}))'
+proj_assignees='assignees: (
+  .assignees.nodes | map({
+    id,
+    is_bot: false,
+    login,
+    name: (.name // .login)
+  })
+)'
 
 gql_milestone='milestone { number title description dueOn }'
 
 proj_stateReason='stateReason: (.stateReason // "")'
 
-gql_comments='comments(first: 50) { nodes { id author { login } authorAssociation body createdAt includesCreatedEdit isMinimized minimizedReason url viewerDidAuthor reactionGroups { content users { totalCount } } } }'
-proj_comments='comments: (.comments.nodes | map(. + { minimizedReason: (.minimizedReason // ""), reactionGroups: [.reactionGroups[] | select(.users.totalCount > 0)] }))'
+proj_reviewDecision='reviewDecision: (.reviewDecision // "")'
+
+gql_statusCheckRollup='commits(last: 1) {
+  nodes {
+    commit {
+      statusCheckRollup {
+        contexts(first: 100) {
+          nodes {
+            __typename
+            ... on CheckRun {
+              completedAt conclusion detailsUrl name startedAt status
+              checkSuite { workflowRun { workflow { name } } }
+            }
+            ... on StatusContext {
+              context description createdAt state targetUrl
+            }
+          }
+        }
+      }
+    }
+  }
+}'
+proj_statusCheckRollup='statusCheckRollup: (
+  (.commits.nodes[0].commit.statusCheckRollup.contexts.nodes // []) | map(
+    if .__typename == "CheckRun" then
+      del(.checkSuite) + { workflowName: (.checkSuite.workflowRun.workflow.name // "") }
+    else
+      del(.createdAt) + { startedAt: .createdAt }
+    end
+  )
+)'
+
+gql_comments='comments(first: 50) {
+  nodes {
+    id
+    author { login }
+    authorAssociation
+    body
+    createdAt
+    includesCreatedEdit
+    isMinimized
+    minimizedReason
+    url
+    viewerDidAuthor
+    reactionGroups {
+      content
+      users { totalCount }
+    }
+  }
+}'
+proj_comments='comments: (
+  .comments.nodes | map(. + {
+    minimizedReason: (.minimizedReason // ""),
+    reactionGroups: [.reactionGroups[] | select(.users.totalCount > 0)]
+  })
+)'
 
 ## formatting
 _table() {
