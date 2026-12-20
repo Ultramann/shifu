@@ -181,24 +181,39 @@ auth_set() {
 issue_list() {
   _check_json "$json_issue_fields"
   _resolve_repo
+  case "$STATE" in
+    open)   states="[OPEN]" ;;
+    closed) states="[CLOSED]" ;;
+    all)    states="[OPEN, CLOSED]" ;;
+  esac
   if [ -n "$JSON" ]; then
-    case "$STATE" in
-      open)   states="[OPEN]" ;;
-      closed) states="[CLOSED]" ;;
-      all)    states="[OPEN, CLOSED]" ;;
-    esac
     _gql_build "$JSON"
-    _gql_repo "issues(first: $LIMIT, states: $states, orderBy: { field: CREATED_AT, direction: DESC }) { nodes { $gql } }"
+    _gql_repo "issues(
+      first: $LIMIT,
+      states: $states,
+      orderBy: { field: CREATED_AT, direction: DESC }
+    ) {
+      nodes { $gql }
+    }"
     _gh_graphql "query { $gql_q }" | jq ".data.repository.issues.nodes | map($proj)"
   else
-    q_val="repo:$REPO+is:issue"
-    [ "$STATE" != "all" ] && q_val="$q_val+state:$STATE"
-    _update_query q "$q_val"
-    _update_query per_page "$LIMIT"
-    _gh_api_query "search/issues" | jq -r '
-      .items[] |
-        (.labels | map(.name) | join(", ")) as $labels |
-        "\(.number)\t\(.state | ascii_upcase)\t\(.title)\t\($labels)\t\(.updated_at)"' \
+    _gql_repo "issues(
+      first: $LIMIT,
+      states: $states,
+      orderBy: { field: CREATED_AT, direction: DESC }
+    ) {
+      nodes {
+        number
+        state
+        title
+        labels(first: 100) { nodes { name } }
+        updatedAt
+      }
+    }"
+    _gh_graphql "query { $gql_q }" | jq -r '
+      .data.repository.issues.nodes[] |
+        (.labels.nodes | map(.name) | join(", ")) as $labels |
+        "\(.number)\t\(.state)\t\(.title)\t\($labels)\t\(.updatedAt)"' \
       | _table "ID\tSTATE\tTITLE\tLABELS\tUPDATED"
   fi
 }
@@ -239,29 +254,42 @@ number:\t\(.number)
 pr_list() {
   _check_json "$json_pr_fields"
   _resolve_repo
+  case "$STATE" in
+    open)   states="[OPEN]" ;;
+    closed) states="[CLOSED, MERGED]" ;;
+    merged) states="[MERGED]" ;;
+    all)    states="[OPEN, CLOSED, MERGED]" ;;
+  esac
   if [ -n "$JSON" ]; then
-    case "$STATE" in
-      open)   states="[OPEN]" ;;
-      closed) states="[CLOSED, MERGED]" ;;
-      merged) states="[MERGED]" ;;
-      all)    states="[OPEN, CLOSED, MERGED]" ;;
-    esac
     _gql_build "$JSON"
-    _gql_repo "pullRequests(first: $LIMIT, states: $states, orderBy: { field: CREATED_AT, direction: DESC }) { nodes { $gql } }"
+    _gql_repo "pullRequests(
+      first: $LIMIT,
+      states: $states,
+      orderBy: { field: CREATED_AT, direction: DESC }
+    ) {
+      nodes { $gql }
+    }"
     _gh_graphql "query { $gql_q }" | jq ".data.repository.pullRequests.nodes | map($proj)"
   else
-    case "$STATE" in
-      merged) _update_query state closed ;;
-      *)      _update_query state "$STATE" ;;
-    esac
-    _update_query per_page "$LIMIT"
-    filter='.[]'
-    [ "$STATE" = "merged" ] && filter='.[] | select(.merged_at)'
-    _gh_api_query "repos/$REPO/pulls" | \
-      jq -r "$filter"' |
-        (if .merged_at then "MERGED" else .state | ascii_upcase end) as $state |
-        (if .head.repo.full_name == .base.repo.full_name then .head.ref else .head.label end) as $branch |
-        "\(.number)\t\(.title)\t\($branch)\t\($state)\t\(.created_at)"' \
+    _gql_repo "pullRequests(
+      first: $LIMIT,
+      states: $states,
+      orderBy: { field: CREATED_AT, direction: DESC }
+    ) {
+      nodes {
+        number
+        title
+        headRefName
+        isCrossRepository
+        headRepositoryOwner { login }
+        state
+        createdAt
+      }
+    }"
+    _gh_graphql "query { $gql_q }" | jq -r '
+      .data.repository.pullRequests.nodes[] |
+        (if .isCrossRepository then "\(.headRepositoryOwner.login):\(.headRefName)" else .headRefName end) as $branch |
+        "\(.number)\t\(.title)\t\($branch)\t\(.state)\t\(.createdAt)"' \
       | _table "ID\tTITLE\tBRANCH\tSTATE\tCREATED"
   fi
 }
@@ -383,29 +411,6 @@ _resolve_repo() {
     exit 1
   fi
   REPO="${REPO%.git}"
-}
-
-## rest
-_update_query() {
-  [ -z "$2" ] && return
-  [ -z "$query" ] && query="?" || query="$query&"
-  query="$query$1=$2"
-}
-
-_gh_api_query() {
-  _gh_api "$1$query"
-}
-
-_gh_api() {
-  [ -f "$auth_file" ] && auth_token=$(cat "$auth_file")
-  curl_call="curl -sL -H \"Accept: application/vnd.github+json\" -H \"X-GitHub-Api-Version: 2022-11-28\""
-  [ -n "$auth_token" ] && curl_call="$curl_call -H \"Authorization: Bearer $auth_token\""
-  result=$(eval "$curl_call 'https://api.github.com/$1'")
-  if printf "%s" "$result" | jq -e 'has("message")' > /dev/null 2>&1; then
-    printf "%s" "$result" | jq -r '.message' >&2
-    exit 1
-  fi
-  printf "%s" "$result"
 }
 
 ## graphql
