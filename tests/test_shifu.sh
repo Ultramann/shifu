@@ -1752,19 +1752,26 @@ test_shifu_duplicate_non_list_options() {
     shifu_assert_string_contains error "$actual" "Invalid duplicate option: $expected_flag"
   }
   shifu_parameterize_test run_test \
-  -- optb_short        "leaf -r req -f -f"          "-f" \
-  -- optb_long         "leaf -r req --flag --flag"  "--flag" \
-  -- optb_alias        "leaf -r req -f --flag"      "--flag" \
-  -- optb_bundle       "leaf -r req -ff"            "-f" \
-  -- optd_space        "leaf -r req -d a -d b"      "-d" \
-  -- optd_attached     "leaf -r req -da -db"        "-d" \
-  -- optr_repeat       "leaf -r a -r b"             "-r" \
-  -- opto_lit_bare     "leaf -r req -l -l"          "-l" \
-  -- opto_greedy_val   "leaf -r req -y a -y b"      "-y" \
-  -- opto_greedy_bare  "leaf -r req -y -y"          "-y" \
-  -- opto_strict_bare  "leaf -r req -s -s"          "-s" \
-  -- eager_space       "-e a -e b leaf -r req"      "-e" \
-  -- defer_space       "leaf -r req -g a -g b"      "-g"
+  -- optb_short        "leaf -r req -f -f"                  "-f" \
+  -- optb_long         "leaf -r req --flag --flag"          "--flag" \
+  -- optb_alias        "leaf -r req -f --flag"              "--flag" \
+  -- optb_bundle       "leaf -r req -ff"                    "-f" \
+  -- optd_space        "leaf -r req -d a -d b"              "-d" \
+  -- optd_eq           "leaf -r req --def=a --def=b"        "--def" \
+  -- optd_mixed        "leaf -r req -d a --def=b"           "--def" \
+  -- optd_attached     "leaf -r req -da -db"                "-d" \
+  -- optr_repeat       "leaf -r a -r b"                     "-r" \
+  -- opto_lit_bare     "leaf -r req -l -l"                  "-l" \
+  -- opto_lit_eq       "leaf -r req -l --lit=x"             "--lit" \
+  -- opto_greedy_val   "leaf -r req -y a -y b"              "-y" \
+  -- opto_greedy_bare  "leaf -r req -y -y"                  "-y" \
+  -- opto_greedy_eq    "leaf -r req -y --greedy=x"          "--greedy" \
+  -- opto_strict_bare  "leaf -r req -s -s"                  "-s" \
+  -- opto_strict_eq    "leaf -r req --strict=a --strict=b"  "--strict" \
+  -- eager_space       "-e a -e b leaf -r req"              "-e" \
+  -- eager_eq          "-e=a --eager=b leaf -r req"         "--eager" \
+  -- defer_space       "leaf -r req -g a -g b"              "-g" \
+  -- defer_eq          "leaf -r req -g a --defer=b"         "--defer"
 }
 
 test_shifu_repeatable_option_still_allowed() {

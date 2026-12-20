@@ -1316,7 +1316,7 @@ _shifu_case_arm_equals() {
   if [ "$shifu_eq_kind" = append ]; then
     shifu_eq_body="_shifu_append_list ${shifu_eq_var}_LIST \"\\\${1#*=}\""
   else
-    shifu_eq_body="$shifu_eq_var=\\\${1#*=}"
+    shifu_eq_body="_shifu_mark_seen $shifu_eq_var \"\\\$1\"; $shifu_eq_var=\\\${1#*=}"
   fi
   _shifu_set_for_looping shifu_eq_list shifu_eq_saved_args
   for shifu_eq_flag in $shifu_eq_list; do
