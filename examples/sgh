@@ -182,23 +182,14 @@ issue_list() {
   _check_json "$json_issue_fields"
   _resolve_repo
   if [ -n "$JSON" ]; then
-    owner="${REPO%/*}"; name="${REPO#*/}"
     case "$STATE" in
       open)   states="[OPEN]" ;;
       closed) states="[CLOSED]" ;;
       all)    states="[OPEN, CLOSED]" ;;
     esac
     _gql_build "$JSON"
-    query='query {
-      repository(owner: "'"$owner"'", name: "'"$name"'") {
-        issues(
-          first: '"$LIMIT"',
-          states: '"$states"',
-          orderBy: { field: CREATED_AT, direction: DESC }
-        ) { nodes { '"$gql"' } }
-      }
-    }'
-    _gh_graphql "$query" | jq ".data.repository.issues.nodes | map($proj)"
+    _gql_repo "issues(first: $LIMIT, states: $states, orderBy: { field: CREATED_AT, direction: DESC }) { nodes { $gql } }"
+    _gh_graphql "query { $gql_q }" | jq ".data.repository.issues.nodes | map($proj)"
   else
     q_val="repo:$REPO+is:issue"
     [ "$STATE" != "all" ] && q_val="$q_val+state:$STATE"
@@ -216,14 +207,9 @@ issue_view() {
   _check_json "$json_issue_fields"
   _resolve_repo
   if [ -n "$JSON" ]; then
-    owner="${REPO%/*}"; name="${REPO#*/}"
     _gql_build "$JSON"
-    query='query {
-      repository(owner: "'"$owner"'", name: "'"$name"'") {
-        issue(number: '"$ISSUE_NUMBER"') { '"$gql"' }
-      }
-    }'
-    _gh_graphql "$query" | jq ".data.repository.issue | $proj"
+    _gql_repo "issue(number: $ISSUE_NUMBER) { $gql }"
+    _gh_graphql "query { $gql_q }" | jq ".data.repository.issue | $proj"
   else
     _gh_api_query "repos/$REPO/issues/$ISSUE_NUMBER" | \
       jq -r '"title:\t\(.title)
@@ -242,7 +228,6 @@ pr_list() {
   _check_json "$json_pr_fields"
   _resolve_repo
   if [ -n "$JSON" ]; then
-    owner="${REPO%/*}"; name="${REPO#*/}"
     case "$STATE" in
       open)   states="[OPEN]" ;;
       closed) states="[CLOSED, MERGED]" ;;
@@ -250,16 +235,8 @@ pr_list() {
       all)    states="[OPEN, CLOSED, MERGED]" ;;
     esac
     _gql_build "$JSON"
-    query='query {
-      repository(owner: "'"$owner"'", name: "'"$name"'") {
-        pullRequests(
-          first: '"$LIMIT"',
-          states: '"$states"',
-          orderBy: { field: CREATED_AT, direction: DESC }
-        ) { nodes { '"$gql"' } }
-      }
-    }'
-    _gh_graphql "$query" | jq ".data.repository.pullRequests.nodes | map($proj)"
+    _gql_repo "pullRequests(first: $LIMIT, states: $states, orderBy: { field: CREATED_AT, direction: DESC }) { nodes { $gql } }"
+    _gh_graphql "query { $gql_q }" | jq ".data.repository.pullRequests.nodes | map($proj)"
   else
     case "$STATE" in
       merged) _update_query state closed ;;
@@ -347,14 +324,9 @@ pr_view() {
   _check_json "$json_pr_fields"
   _resolve_repo
   if [ -n "$JSON" ]; then
-    owner="${REPO%/*}"; name="${REPO#*/}"
     _gql_build "$JSON"
-    query='query {
-      repository(owner: "'"$owner"'", name: "'"$name"'") {
-        pullRequest(number: '"$PR_NUMBER"') { '"$gql"' }
-      }
-    }'
-    _gh_graphql "$query" | jq ".data.repository.pullRequest | $proj"
+    _gql_repo "pullRequest(number: $PR_NUMBER) { $gql }"
+    _gh_graphql "query { $gql_q }" | jq ".data.repository.pullRequest | $proj"
   else
     _gh_api_query "repos/$REPO/pulls/$PR_NUMBER" | \
       jq -r '"title:\t\(.title)
