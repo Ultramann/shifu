@@ -1725,6 +1725,53 @@ test_shifu_help_empty_default() {
   shifu_assert_strings_equal help_message "$expected" "$actual"
 }
 
+shifu_test_duplicate_options_cmd() {
+  shifu_cmd_name dup-root
+  shifu_cmd_subs shifu_test_duplicate_options_leaf_cmd
+  shifu_cmd_optd :eager: -e --eager -- EAGER default_eager "Eager option"
+  shifu_cmd_optd :defer: -g --defer -- DEFER default_defer "Deferred option"
+}
+
+shifu_test_duplicate_options_leaf_cmd() {
+  shifu_cmd_name leaf
+  shifu_cmd_func no_op
+  shifu_cmd_optb -f --flag -- FLAG false true "Binary option"
+  shifu_cmd_optd -d --def -- DEF default_def "Default option"
+  shifu_cmd_optr -r --req -- REQ "Required option"
+  shifu_cmd_opto -l --lit -- LIT default_lit bare_lit "Literal optional"
+  shifu_cmd_opto -y --greedy -- GREEDY default_greedy :greedy: "Greedy optional"
+  shifu_cmd_opto -s --strict -- STRICT default_strict :strict: "Strict optional"
+  shifu_cmd_optd -m --multi -- MULTI... "" "Repeatable option"
+}
+
+test_shifu_duplicate_non_list_options() {
+  run_test() {
+    shifu_test_params @cli_args expected_flag -- "$@"
+    actual=$(shifu_run shifu_test_duplicate_options_cmd $cli_args 2>&1)
+    shifu_assert_non_zero exit_code $?
+    shifu_assert_string_contains error "$actual" "Invalid duplicate option: $expected_flag"
+  }
+  shifu_parameterize_test run_test \
+  -- optb_short        "leaf -r req -f -f"          "-f" \
+  -- optb_long         "leaf -r req --flag --flag"  "--flag" \
+  -- optb_alias        "leaf -r req -f --flag"      "--flag" \
+  -- optb_bundle       "leaf -r req -ff"            "-f" \
+  -- optd_space        "leaf -r req -d a -d b"      "-d" \
+  -- optd_attached     "leaf -r req -da -db"        "-d" \
+  -- optr_repeat       "leaf -r a -r b"             "-r" \
+  -- opto_lit_bare     "leaf -r req -l -l"          "-l" \
+  -- opto_greedy_val   "leaf -r req -y a -y b"      "-y" \
+  -- opto_greedy_bare  "leaf -r req -y -y"          "-y" \
+  -- opto_strict_bare  "leaf -r req -s -s"          "-s" \
+  -- eager_space       "-e a -e b leaf -r req"      "-e" \
+  -- defer_space       "leaf -r req -g a -g b"      "-g"
+}
+
+test_shifu_repeatable_option_still_allowed() {
+  shifu_run shifu_test_duplicate_options_cmd leaf -r req -m one -m two --multi=three
+  shifu_assert_zero exit_code $?
+}
+
 # Testing utilities
 shifu_skip_test() {
   # skip current test, or parameterized case
