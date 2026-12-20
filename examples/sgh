@@ -76,7 +76,8 @@ issue_view_cmd() {
   cmd_func issue_view
   cmd_help "View an issue"
 
-  cmd_opto --json -- JSON "" :greedy: "Output JSON with specified fields; omit value to list fields"
+  cmd_optb -c --comments -- COMMENTS false true "View issue comments"
+  cmd_opto    --json     -- JSON "" :greedy: "Output JSON with specified fields; omit value to list fields"
   cmd_argr ISSUE_NUMBER "Issue number to view"
 }
 
@@ -126,7 +127,8 @@ pr_view_cmd() {
   cmd_func pr_view
   cmd_help "View a pull request"
 
-  cmd_opto --json -- JSON "" :greedy: "Output JSON with specified fields; omit value to list fields"
+  cmd_optb -c --comments -- COMMENTS false true "View pull request comments"
+  cmd_opto    --json     -- JSON "" :greedy: "Output JSON with specified fields; omit value to list fields"
   cmd_argr PR_NUMBER "Pull request number to view"
 }
 
@@ -239,17 +241,30 @@ issue_view() {
     _gql_repo "issue(number: $ISSUE_NUMBER) { $gql }"
     _gh_graphql "query { $gql_q }" | jq ".data.repository.issue | $proj"
   else
+    local cmt_field=""
+    [ "$COMMENTS" = true ] && cmt_field="nodes { author { login } authorAssociation includesCreatedEdit body }"
     _gql_repo "issue(number: $ISSUE_NUMBER) {
       title state number body
       author { login ... on User { name } }
       labels(first: 100) { nodes { name } }
-      comments { totalCount }
+      comments(first: 100) { totalCount $cmt_field }
       assignees(first: 50) { nodes { login } }
       projectItems(first: 50) { nodes { project { title } } }
       milestone { title }
     }"
-    _gh_graphql "query { $gql_q }" | jq -r '.data.repository.issue |
-      "title:\t\(.title)
+    _gh_graphql "query { $gql_q }" | jq -r --argjson show_cmt "$COMMENTS" '
+      .data.repository.issue |
+      if $show_cmt then
+        ((.comments.nodes // [])[] |
+          "author:\t\(.author.login)
+association:\t\(.authorAssociation | ascii_downcase)
+edited:\t\(.includesCreatedEdit)
+status:\tnone
+--
+\(.body)
+--")
+      else
+        "title:\t\(.title)
 state:\t\(.state)
 author:\t\(.author.login)\(if (.author.name // "") != "" then " (\(.author.name))" else "" end)
 labels:\t\(.labels.nodes | map(.name) | join(", "))
@@ -259,7 +274,8 @@ projects:\t\(.projectItems.nodes | map(.project.title) | join(", "))
 milestone:\t\(.milestone.title // "")
 number:\t\(.number)
 --
-\(.body)"'
+\(.body)"
+      end'
   fi
 }
 
@@ -496,6 +512,8 @@ pr_view() {
     _gql_repo "pullRequest(number: $PR_NUMBER) { $gql }"
     _gh_graphql "query { $gql_q }" | jq ".data.repository.pullRequest | $proj"
   else
+    local cmt_field=""
+    [ "$COMMENTS" = true ] && cmt_field="comments(first: 100) { nodes { author { login } authorAssociation includesCreatedEdit body } }"
     _gql_repo "pullRequest(number: $PR_NUMBER) {
       title state number url additions deletions body
       author { login ... on User { name } }
@@ -505,9 +523,21 @@ pr_view() {
       projectItems(first: 50) { nodes { project { title } } }
       milestone { title }
       autoMergeRequest { mergeMethod }
+      $cmt_field
     }"
-    _gh_graphql "query { $gql_q }" | jq -r '.data.repository.pullRequest |
-      "title:\t\(.title)
+    _gh_graphql "query { $gql_q }" | jq -r --argjson show_cmt "$COMMENTS" '
+      .data.repository.pullRequest |
+      if $show_cmt then
+        ((.comments.nodes // [])[] |
+          "author:\t\(.author.login)
+association:\t\(.authorAssociation | ascii_downcase)
+edited:\t\(.includesCreatedEdit)
+status:\tnone
+--
+\(.body)
+--")
+      else
+        "title:\t\(.title)
 state:\t\(.state)
 author:\t\(.author.login)\(if (.author.name // "") != "" then " (\(.author.name))" else "" end)
 labels:\t\(.labels.nodes | map(.name) | join(", "))
@@ -521,7 +551,8 @@ additions:\t\(.additions)
 deletions:\t\(.deletions)
 auto-merge:\t\(if .autoMergeRequest then "enabled" else "disabled" end)
 --
-\(.body)"'
+\(.body)"
+      end'
   fi
 }
 
