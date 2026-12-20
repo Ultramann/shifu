@@ -58,7 +58,7 @@ issue_cmd() {
   cmd_subs issue_list_cmd issue_view_cmd
   cmd_help "Manage issues"
 
-  cmd_optd :defer: -R --repo -- REPO "current repo" "Select another repository using the [HOST/]OWNER/REPO format"
+  cmd_optd :defer: -R --repo =GH_REPO -- REPO "current repo" "Select another repository using the [HOST/]OWNER/REPO format"
 }
 
 issue_list_cmd() {
@@ -86,7 +86,7 @@ pr_cmd() {
   cmd_subs pr_list_cmd pr_view_cmd
   cmd_help "Manage pull requests"
 
-  cmd_optd :defer: -R --repo -- REPO "current repo" "Select another repository using the [HOST/]OWNER/REPO format"
+  cmd_optd :defer: -R --repo =GH_REPO -- REPO "current repo" "Select another repository using the [HOST/]OWNER/REPO format"
 }
 
 pr_list_cmd() {
