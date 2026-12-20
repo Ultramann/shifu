@@ -66,9 +66,16 @@ issue_list_cmd() {
   cmd_func issue_list
   cmd_help "List issues in a repository"
 
-  cmd_optd -s --state -- STATE open "Filter by state: {open|closed|all}"
-  cmd_optd -L --limit -- LIMIT 30 "Maximum number of issues to fetch"
-  cmd_opto    --json  -- JSON "" :greedy: "Output JSON with specified fields; omit value to list fields"
+  cmd_optd    --app       -- APP       "" "Filter by GitHub App author"
+  cmd_optd -a --assignee  -- ASSIGNEE  "" "Filter by assignee"
+  cmd_optd -A --author    -- AUTHOR    "" "Filter by author"
+  cmd_optd -l --label     -- LABEL...  "" "Filter by label"
+  cmd_optd -L --limit     -- LIMIT     30 "Maximum number of issues to fetch"
+  cmd_optd    --mention   -- MENTION   "" "Filter by mention"
+  cmd_optd -m --milestone -- MILESTONE "" "Filter by milestone number or title"
+  cmd_optd -S --search    -- SEARCH    "" "Search issues with query"
+  cmd_optd -s --state     -- STATE     open "Filter by state: {open|closed|all}"
+  cmd_opto    --json      -- JSON "" :greedy: "Output JSON with specified fields; omit value to list fields"
 }
 
 issue_view_cmd() {
@@ -196,37 +203,52 @@ auth_set() {
 issue_list() {
   _check_json "$json_issue_fields"
   _resolve_repo
-  case "$STATE" in
-    open)   states="[OPEN]" ;;
-    closed) states="[CLOSED]" ;;
-    all)    states="[OPEN, CLOSED]" ;;
-  esac
+
+  local fields nodes_path search_q="" has_filter=false
   if [ -n "$JSON" ]; then
     _gql_build "$JSON"
-    _gql_repo "issues(
-      first: $LIMIT,
-      states: $states,
-      orderBy: { field: CREATED_AT, direction: DESC }
-    ) {
-      nodes { $gql }
-    }"
-    _gh_graphql "query { $gql_q }" | jq ".data.repository.issues.nodes | map($proj)"
+    fields="$gql"
   else
+    fields='number state title labels(first: 100) { nodes { name } } updatedAt'
+  fi
+
+  [ -n "$APP" ]       && { has_filter=true; search_q="$search_q author:app/$APP"; }
+  [ -n "$ASSIGNEE" ]  && { has_filter=true; search_q="$search_q assignee:$ASSIGNEE"; }
+  [ -n "$AUTHOR" ]    && { has_filter=true; search_q="$search_q author:$AUTHOR"; }
+  [ -n "$MENTION" ]   && { has_filter=true; search_q="$search_q mentions:$MENTION"; }
+  [ -n "$MILESTONE" ] && { has_filter=true; search_q="$search_q milestone:\\\"$MILESTONE\\\""; }
+  [ -n "$SEARCH" ]    && { has_filter=true; search_q="$search_q $SEARCH"; }
+  while itr_list LABEL; do
+    has_filter=true
+    search_q="$search_q label:\\\"$LABEL\\\""
+  done
+
+  if [ "$has_filter" = true ]; then
+    local st=""
+    [ "$STATE" != "all" ] && st="state:$STATE"
+    _gql_search results "repo:$REPO is:issue $st$search_q" Issue "$fields" "$LIMIT"
+    nodes_path=".data.results.nodes"
+  else
+    case "$STATE" in
+      open)   states="[OPEN]" ;;
+      closed) states="[CLOSED]" ;;
+      all)    states="[OPEN, CLOSED]" ;;
+    esac
     _gql_repo "issues(
       first: $LIMIT,
       states: $states,
       orderBy: { field: CREATED_AT, direction: DESC }
     ) {
-      nodes {
-        number
-        state
-        title
-        labels(first: 100) { nodes { name } }
-        updatedAt
-      }
+      nodes { $fields }
     }"
+    nodes_path=".data.repository.issues.nodes"
+  fi
+
+  if [ -n "$JSON" ]; then
+    _gh_graphql "query { $gql_q }" | jq "$nodes_path | map($proj)"
+  else
     _gh_graphql "query { $gql_q }" | jq -r '
-      .data.repository.issues.nodes[] |
+      '"$nodes_path"'[] |
         (.labels.nodes | map(.name) | join(", ")) as $labels |
         "\(.number)\t\(.state)\t\(.title)\t\($labels)\t\(.updatedAt)"' \
       | _table "ID\tSTATE\tTITLE\tLABELS\tUPDATED"
@@ -621,8 +643,8 @@ _gql_repo() {
 }
 
 _gql_search() {
-  local alias="$1" search_q="$2" on_type="$3" fields="$4"
-  gql_q="$gql_q $alias: search(query: \"$search_q\", type: ISSUE, first: 100) { nodes { ... on $on_type { $fields } } }"
+  local alias="$1" search_q="$2" on_type="$3" fields="$4" limit="${5:-100}"
+  gql_q="$gql_q $alias: search(query: \"$search_q\", type: ISSUE, first: $limit) { nodes { ... on $on_type { $fields } } }"
 }
 
 # populate gql & proj variables with values from gql_<f> / proj_<f> variables
