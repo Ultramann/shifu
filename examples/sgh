@@ -66,9 +66,16 @@ issue_list_cmd() {
   cmd_func issue_list
   cmd_help "List issues in a repository"
 
-  cmd_optd -s --state -- STATE open "Filter by state: {open|closed|all}"
-  cmd_optd -L --limit -- LIMIT 30 "Maximum number of issues to fetch"
-  cmd_opto    --json  -- JSON "" :greedy: "Output JSON with specified fields; omit value to list fields"
+  cmd_optd    --app       -- APP       "" "Filter by GitHub App author"
+  cmd_optd -a --assignee  -- ASSIGNEE  "" "Filter by assignee"
+  cmd_optd -A --author    -- AUTHOR    "" "Filter by author"
+  cmd_optd -l --label     -- LABEL...  "" "Filter by label"
+  cmd_optd -L --limit     -- LIMIT     30 "Maximum number of issues to fetch"
+  cmd_optd    --mention   -- MENTION   "" "Filter by mention"
+  cmd_optd -m --milestone -- MILESTONE "" "Filter by milestone number or title"
+  cmd_optd -S --search    -- SEARCH    "" "Search issues with query"
+  cmd_optd -s --state     -- STATE     open "Filter by state: {open|closed|all}"
+  cmd_opto    --json      -- JSON "" :greedy: "Output JSON with specified fields; omit value to list fields"
 }
 
 issue_view_cmd() {
@@ -76,17 +83,31 @@ issue_view_cmd() {
   cmd_func issue_view
   cmd_help "View an issue"
 
-  cmd_opto --json -- JSON "" :greedy: "Output JSON with specified fields; omit value to list fields"
+  cmd_optb -c --comments -- COMMENTS false true "View issue comments"
+  cmd_opto    --json     -- JSON "" :greedy: "Output JSON with specified fields; omit value to list fields"
   cmd_argr ISSUE_NUMBER "Issue number to view"
 }
 
 ## pr
 pr_cmd() {
   cmd_name pr
-  cmd_subs pr_list_cmd pr_view_cmd
+  cmd_subs pr_checks_cmd pr_list_cmd pr_status_cmd pr_view_cmd
   cmd_help "Manage pull requests"
 
   cmd_optd :defer: -R --repo =GH_REPO -- REPO "current repo" "Select another repository using the [HOST/]OWNER/REPO format"
+}
+
+pr_checks_cmd() {
+  cmd_name checks
+  cmd_func pr_checks
+  cmd_help "Show CI status for a single pull request"
+
+  cmd_optb    --fail-fast -- FAIL_FAST false true "Exit watch mode on first check failure"
+  cmd_optd -i --interval  -- INTERVAL 10 "Refresh interval in seconds in watch mode"
+  cmd_optb    --required  -- REQUIRED false true "Only show checks that are required"
+  cmd_optb    --watch     -- WATCH false true "Watch checks until they finish"
+  cmd_opto    --json      -- JSON "" :greedy: "Output JSON with specified fields; omit value to list fields"
+  cmd_args "Pull request number, URL, or branch"
 }
 
 pr_list_cmd() {
@@ -94,9 +115,26 @@ pr_list_cmd() {
   cmd_func pr_list
   cmd_help "List pull requests in a repository"
 
-  cmd_optd -s --state -- STATE open "Filter by state: {open|closed|merged|all}"
-  cmd_optd -L --limit -- LIMIT 30 "Maximum number of items to fetch"
-  cmd_opto    --json  -- JSON "" :greedy: "Output JSON with specified fields; omit value to list fields"
+  cmd_optd    --app      -- APP      "" "Filter by GitHub App author"
+  cmd_optd -a --assignee -- ASSIGNEE "" "Filter by assignee"
+  cmd_optd -A --author   -- AUTHOR   "" "Filter by author"
+  cmd_optd -B --base     -- BASE     "" "Filter by base branch"
+  cmd_optb -d --draft    -- DRAFT    false true "Filter by draft state"
+  cmd_optd -H --head     -- HEAD     "" "Filter by head branch"
+  cmd_optd -l --label    -- LABEL... "" "Filter by label"
+  cmd_optd -L --limit    -- LIMIT    30 "Maximum number of items to fetch"
+  cmd_optd -S --search   -- SEARCH   "" "Search pull requests with query"
+  cmd_optd -s --state    -- STATE    open "Filter by state: {open|closed|merged|all}"
+  cmd_opto    --json     -- JSON "" :greedy: "Output JSON with specified fields; omit value to list fields"
+}
+
+pr_status_cmd() {
+  cmd_name status
+  cmd_func pr_status
+  cmd_help "Show status of relevant pull requests"
+
+  cmd_optb -c --conflict-status -- CONFLICT_STATUS false true "Display the merge conflict status of each pull request"
+  cmd_opto    --json            -- JSON "" :greedy: "Output JSON with specified fields; omit value to list fields"
 }
 
 pr_view_cmd() {
@@ -104,7 +142,8 @@ pr_view_cmd() {
   cmd_func pr_view
   cmd_help "View a pull request"
 
-  cmd_opto --json -- JSON "" :greedy: "Output JSON with specified fields; omit value to list fields"
+  cmd_optb -c --comments -- COMMENTS false true "View pull request comments"
+  cmd_opto    --json     -- JSON "" :greedy: "Output JSON with specified fields; omit value to list fields"
   cmd_argr PR_NUMBER "Pull request number to view"
 }
 
@@ -172,34 +211,55 @@ auth_set() {
 issue_list() {
   _check_json "$json_issue_fields"
   _resolve_repo
+
+  local fields nodes_path search_q="" has_filter=false
   if [ -n "$JSON" ]; then
-    owner="${REPO%/*}"; name="${REPO#*/}"
+    _gql_build "$JSON"
+    fields="$gql"
+  else
+    fields='number state title labels(first: 100) { nodes { name } } updatedAt'
+  fi
+
+  [ -n "$APP" ]       && { has_filter=true; search_q="$search_q author:app/$APP"; }
+  [ -n "$ASSIGNEE" ]  && { has_filter=true; search_q="$search_q assignee:$ASSIGNEE"; }
+  [ -n "$AUTHOR" ]    && { has_filter=true; search_q="$search_q author:$AUTHOR"; }
+  [ -n "$MENTION" ]   && { has_filter=true; search_q="$search_q mentions:$MENTION"; }
+  [ -n "$MILESTONE" ] && { has_filter=true; search_q="$search_q milestone:\\\"$MILESTONE\\\""; }
+  [ -n "$SEARCH" ]    && { has_filter=true; search_q="$search_q $SEARCH"; }
+  while itr_list LABEL; do
+    has_filter=true
+    search_q="$search_q label:\\\"$LABEL\\\""
+  done
+
+  if [ "$has_filter" = true ]; then
+    local st=""
+    [ "$STATE" != "all" ] && st="state:$STATE"
+    _gql_search results "repo:$REPO is:issue $st$search_q" Issue "$fields" "$LIMIT"
+    nodes_path=".data.results.nodes"
+  else
     case "$STATE" in
       open)   states="[OPEN]" ;;
       closed) states="[CLOSED]" ;;
       all)    states="[OPEN, CLOSED]" ;;
     esac
-    _gql_build "$JSON"
-    query='query {
-      repository(owner: "'"$owner"'", name: "'"$name"'") {
-        issues(
-          first: '"$LIMIT"',
-          states: '"$states"',
-          orderBy: { field: CREATED_AT, direction: DESC }
-        ) { nodes { '"$gql"' } }
-      }
-    }'
-    _gh_graphql "$query" | jq ".data.repository.issues.nodes | map($proj)"
+    _gql_repo "issues(
+      first: $LIMIT,
+      states: $states,
+      orderBy: { field: CREATED_AT, direction: DESC }
+    ) {
+      nodes { $fields }
+    }"
+    nodes_path=".data.repository.issues.nodes"
+  fi
+
+  if [ -n "$JSON" ]; then
+    _gh_graphql "query { $gql_q }" | jq "$nodes_path | map($proj)"
   else
-    q_val="repo:$REPO+is:issue"
-    [ "$STATE" != "all" ] && q_val="$q_val+state:$STATE"
-    _update_query q "$q_val"
-    _update_query per_page "$LIMIT"
-    _gh_api_query "search/issues" | jq -r '
-      "ID\tSTATE\tTITLE\tLABELS\tUPDATED",
-      (.items[] |
-        (.labels | map(.name) | join(",")) as $labels |
-        "\(.number)\t\(.state | ascii_upcase)\t\(.title)\t\($labels)\t\(.updated_at)")' | _table
+    _gh_graphql "query { $gql_q }" | jq -r '
+      '"$nodes_path"'[] |
+        (.labels.nodes | map(.name) | join(", ")) as $labels |
+        "\(.number)\t\(.state)\t\(.title)\t\($labels)\t\(.updatedAt)"' \
+      | _table "ID\tSTATE\tTITLE\tLABELS\tUPDATED"
   fi
 }
 
@@ -207,64 +267,288 @@ issue_view() {
   _check_json "$json_issue_fields"
   _resolve_repo
   if [ -n "$JSON" ]; then
-    owner="${REPO%/*}"; name="${REPO#*/}"
     _gql_build "$JSON"
-    query='query {
-      repository(owner: "'"$owner"'", name: "'"$name"'") {
-        issue(number: '"$ISSUE_NUMBER"') { '"$gql"' }
-      }
-    }'
-    _gh_graphql "$query" | jq ".data.repository.issue | $proj"
+    _gql_repo "issue(number: $ISSUE_NUMBER) { $gql }"
+    _gh_graphql "query { $gql_q }" | jq ".data.repository.issue | $proj"
   else
-    _gh_api_query "repos/$REPO/issues/$ISSUE_NUMBER" | \
-      jq -r '"title:\t\(.title)
+    local cmt_field=""
+    [ "$COMMENTS" = true ] && cmt_field="nodes { author { login } authorAssociation includesCreatedEdit body }"
+    _gql_repo "issue(number: $ISSUE_NUMBER) {
+      title state number body
+      author { login ... on User { name } }
+      labels(first: 100) { nodes { name } }
+      comments(first: 100) { totalCount $cmt_field }
+      assignees(first: 50) { nodes { login } }
+      projectItems(first: 50) { nodes { project { title } } }
+      milestone { title }
+    }"
+    _gh_graphql "query { $gql_q }" | jq -r --argjson show_cmt "$COMMENTS" '
+      .data.repository.issue |
+      if $show_cmt then
+        ((.comments.nodes // [])[] |
+          "author:\t\(.author.login)
+association:\t\(.authorAssociation | ascii_downcase)
+edited:\t\(.includesCreatedEdit)
+status:\tnone
+--
+\(.body)
+--")
+      else
+        "title:\t\(.title)
 state:\t\(.state)
-author:\t\(.user.login)
-labels:\t\([.labels[].name] | join(", "))
-comments:\t\(.comments)
+author:\t\(.author.login)\(if (.author.name // "") != "" then " (\(.author.name))" else "" end)
+labels:\t\(.labels.nodes | map(.name) | join(", "))
+comments:\t\(.comments.totalCount)
+assignees:\t\(.assignees.nodes | map(.login) | join(", "))
+projects:\t\(.projectItems.nodes | map(.project.title) | join(", "))
+milestone:\t\(.milestone.title // "")
 number:\t\(.number)
 --
-\(.body)"'
+\(.body)"
+      end'
   fi
 }
 
 ## pr
+pr_checks() {
+  _check_json "$json_pr_checks_fields"
+  _resolve_repo
+  _resolve_pr "${1:-}"
+
+  local rollup="$gql_statusCheckRollup" req=""
+  if [ "$REQUIRED" = true ]; then
+    req="isRequired(pullRequestNumber: $PR_NUMBER)"
+    rollup="${rollup//completedAt/completedAt $req}"
+    rollup="${rollup//context /context $req }"
+  fi
+  _gql_repo "pullRequest(number: $PR_NUMBER) { $rollup }"
+
+  local json_proj="" out
+  if [ -n "$JSON" ]; then
+    local fields=() f
+    IFS=', ' read -ra fields <<< "$JSON"
+    for f in "${fields[@]}"; do
+      [ -n "$f" ] && json_proj+="$f, "
+    done
+    json_proj="map({${json_proj%, }})"
+  fi
+
+  local has_fail has_pending
+  while true; do
+    out=$(_gh_graphql "query { $gql_q }" | jq -r \
+      --argjson only_req "$REQUIRED" \
+      --argjson as_json "$([ -n "$JSON" ] && echo true || echo false)" '
+      def bucket:
+        if . == "SUCCESS" then "pass"
+        elif . == "SKIPPED" or . == "NEUTRAL" then "skipping"
+        elif . == "CANCELLED" then "cancel"
+        elif IN("PENDING", "QUEUED", "IN_PROGRESS",
+                "WAITING", "EXPECTED", "REQUESTED") then "pending"
+        else "fail" end;
+      def bucket_rank:
+        if . == "fail" then 0 elif . == "pending" then 1
+        elif . == "pass" then 2 elif . == "skipping" then 3 else 4 end;
+      def elapsed:
+        if (.startedAt == "0001-01-01T00:00:00Z")
+           or (.completedAt == "0001-01-01T00:00:00Z") then ""
+        else
+          ((.completedAt | fromdateiso8601)
+           - (.startedAt | fromdateiso8601)) as $s |
+          if $s <= 0 then "0"
+          elif $s >= 3600 then
+            "\($s / 3600 | floor)h\($s % 3600 / 60 | floor)m\($s % 60)s"
+          elif $s >= 60 then "\($s / 60 | floor)m\($s % 60)s"
+          else "\($s)s" end
+        end;
+      (
+        .data.repository.pullRequest.commits.nodes[0]
+          .commit.statusCheckRollup.contexts.nodes // []
+      )
+      | map(select(($only_req | not) or (.isRequired == true)))
+      | map(
+          if .__typename == "CheckRun" then
+            (if .status != "COMPLETED" then .status
+             else (.conclusion // .status) end) as $st |
+            {
+              bucket: ($st | bucket),
+              completedAt: (.completedAt // "0001-01-01T00:00:00Z"),
+              description: "",
+              event: (.checkSuite.workflowRun.event // ""),
+              link: (.detailsUrl // ""),
+              name: .name,
+              startedAt: (.startedAt // "0001-01-01T00:00:00Z"),
+              state: $st,
+              workflow: (.checkSuite.workflowRun.workflow.name // "")
+            }
+          else
+            {
+              bucket: (.state | bucket),
+              completedAt: (.createdAt // "0001-01-01T00:00:00Z"),
+              description: (.description // ""),
+              event: "",
+              link: (.targetUrl // ""),
+              name: .context,
+              startedAt: (.createdAt // "0001-01-01T00:00:00Z"),
+              state: .state,
+              workflow: ""
+            }
+          end
+        )
+      | group_by(.name) | map(sort_by(.startedAt) | last)
+      | if $as_json then
+          sort_by(.startedAt) | reverse | '"${json_proj:-.}"'
+        else
+          sort_by((.bucket | bucket_rank), .name)[]
+          | "\(.name)\t\(.bucket)\t\(elapsed)\t\(.link)\t\(.description)"
+        end') || exit 1
+
+    if [ -n "$JSON" ]; then
+      printf '%s\n' "$out"
+      return
+    fi
+
+    [ "$WATCH" = true ] && [ -t 1 ] && clear
+    [ -n "$out" ] && printf '%s\n' "$out" \
+      | _table "NAME\tBUCKET\tELAPSED\tURL\tDESCRIPTION"
+
+    has_fail=false; has_pending=false
+    case "$out" in *$'\tfail\t'*)    has_fail=true ;; esac
+    case "$out" in *$'\tpending\t'*) has_pending=true ;; esac
+
+    if [ "$has_fail" = true ] \
+       && { [ "$WATCH" = false ] || [ "$FAIL_FAST" = true ] || [ "$has_pending" = false ]; }; then
+      exit 1
+    fi
+    [ "$has_pending" = false ] && exit 0
+    [ "$WATCH" = false ] && exit 8
+    sleep "$INTERVAL"
+  done
+}
+
 pr_list() {
   _check_json "$json_pr_fields"
   _resolve_repo
+
+  local fields nodes_path search_q="" has_filter=false
   if [ -n "$JSON" ]; then
-    owner="${REPO%/*}"; name="${REPO#*/}"
+    _gql_build "$JSON"
+    fields="$gql"
+  else
+    fields='number title headRefName isCrossRepository headRepositoryOwner { login } state createdAt'
+  fi
+
+  [ -n "$APP" ]      && { has_filter=true; search_q="$search_q author:app/$APP"; }
+  [ -n "$ASSIGNEE" ] && { has_filter=true; search_q="$search_q assignee:$ASSIGNEE"; }
+  [ -n "$AUTHOR" ]   && { has_filter=true; search_q="$search_q author:$AUTHOR"; }
+  [ -n "$BASE" ]     && { has_filter=true; search_q="$search_q base:$BASE"; }
+  [ "$DRAFT" = true ] && { has_filter=true; search_q="$search_q draft:true"; }
+  [ -n "$HEAD" ]     && { has_filter=true; search_q="$search_q head:$HEAD"; }
+  [ -n "$SEARCH" ]   && { has_filter=true; search_q="$search_q $SEARCH"; }
+  while itr_list LABEL; do
+    has_filter=true
+    search_q="$search_q label:\\\"$LABEL\\\""
+  done
+
+  if [ "$has_filter" = true ]; then
+    local st=""
+    case "$STATE" in
+      open)   st="is:open" ;;
+      closed) st="is:closed" ;;
+      merged) st="is:merged" ;;
+    esac
+    _gql_search results "repo:$REPO is:pr $st$search_q" PullRequest "$fields" "$LIMIT"
+    nodes_path=".data.results.nodes"
+  else
     case "$STATE" in
       open)   states="[OPEN]" ;;
       closed) states="[CLOSED, MERGED]" ;;
       merged) states="[MERGED]" ;;
       all)    states="[OPEN, CLOSED, MERGED]" ;;
     esac
-    _gql_build "$JSON"
-    query='query {
-      repository(owner: "'"$owner"'", name: "'"$name"'") {
-        pullRequests(
-          first: '"$LIMIT"',
-          states: '"$states"',
-          orderBy: { field: CREATED_AT, direction: DESC }
-        ) { nodes { '"$gql"' } }
-      }
-    }'
-    _gh_graphql "$query" | jq ".data.repository.pullRequests.nodes | map($proj)"
+    _gql_repo "pullRequests(
+      first: $LIMIT,
+      states: $states,
+      orderBy: { field: CREATED_AT, direction: DESC }
+    ) {
+      nodes { $fields }
+    }"
+    nodes_path=".data.repository.pullRequests.nodes"
+  fi
+
+  if [ -n "$JSON" ]; then
+    _gh_graphql "query { $gql_q }" | jq "$nodes_path | map($proj)"
   else
-    case "$STATE" in
-      merged) _update_query state closed ;;
-      *)      _update_query state "$STATE" ;;
-    esac
-    _update_query per_page "$LIMIT"
-    filter='.[]'
-    [ "$STATE" = "merged" ] && filter='.[] | select(.merged_at)'
-    _gh_api_query "repos/$REPO/pulls" | \
-      jq -r '"ID\tTITLE\tBRANCH\tSTATE\tCREATED",
-        ('"$filter"' |
-          (if .merged_at then "MERGED" else .state | ascii_upcase end) as $state |
-          (if .head.repo.full_name == .base.repo.full_name then .head.ref else .head.label end) as $branch |
-          "\(.number)\t\(.title)\t\($branch)\t\($state)\t\(.created_at)")' | _table
+    _gh_graphql "query { $gql_q }" | jq -r '
+      '"$nodes_path"'[] |
+        (if .isCrossRepository then "\(.headRepositoryOwner.login):\(.headRefName)" else .headRefName end) as $branch |
+        "\(.number)\t\(.title)\t\($branch)\t\(.state)\t\(.createdAt)"' \
+      | _table "ID\tTITLE\tBRANCH\tSTATE\tCREATED"
+  fi
+}
+
+pr_status() {
+  _check_json "$json_pr_fields"
+  local use_local=false branch="" fields
+  if [ -z "$REPO" ] || [ "$REPO" = "current repo" ]; then
+    use_local=true
+    branch=$(git rev-parse --abbrev-ref HEAD 2>/dev/null)
+  fi
+  _resolve_repo
+
+  if [ -n "$JSON" ]; then
+    _gql_build "$JSON"
+    fields="$gql"
+  else
+    fields='number title headRefName reviewDecision mergeable commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }'
+  fi
+
+  _gql_search createdBy "repo:$REPO is:pr is:open author:@me" PullRequest "$fields"
+  _gql_search needsReview "repo:$REPO is:pr is:open review-requested:@me" PullRequest "$fields"
+  if [ "$use_local" = true ] && [ -n "$branch" ]; then
+    _gql_repo "pullRequests(headRefName: \"$branch\", states: [OPEN], first: 1) { nodes { $fields } }"
+  fi
+  query="query { $gql_q }"
+
+  if [ -n "$JSON" ]; then
+    _gh_graphql "$query" | jq '
+      {
+        createdBy: (.data.createdBy.nodes | map('"$proj"')),
+        needsReview: (.data.needsReview.nodes | map('"$proj"'))
+      } + (
+        if (.data.repository.pullRequests.nodes[0] // null) != null then
+          { currentBranch: (.data.repository.pullRequests.nodes[0] | '"$proj"') }
+        else {} end
+      )'
+  else
+    _gh_graphql "$query" | jq -r \
+      --arg repo "$REPO" \
+      --arg branch "$branch" \
+      --argjson show_local "$use_local" \
+      --argjson show_conflict "$CONFLICT_STATUS" '
+      def fmt_pr:
+        (.commits.nodes[0].commit.statusCheckRollup.state // null) as $ci |
+        ([
+          (if $ci == "SUCCESS" then "✓ Checks passing"
+           elif $ci == "PENDING" or $ci == "EXPECTED" then "- Checks pending"
+           elif $ci != null then "× Checks failing" else null end),
+          (if .reviewDecision == "APPROVED" then "✓ Approved"
+           elif .reviewDecision == "CHANGES_REQUESTED" then "× Changes requested"
+           elif .reviewDecision == "REVIEW_REQUIRED" then "- Review required" else null end),
+          (if ($show_conflict | not) then null
+           elif .mergeable == "MERGEABLE" then "✓ No merge conflicts"
+           elif .mergeable == "CONFLICTING" then "× Has merge conflicts"
+           elif .mergeable == "UNKNOWN" then "- Checking merge conflicts" else null end)
+        ] | map(select(. != null))) as $parts |
+        "  #\(.number)  \(.title) [\(.headRefName)]" +
+          (if ($parts | length) > 0 then "\n  " + ($parts | join(" ")) else "" end);
+      def section($title; $empty; $nodes):
+        $title, (if ($nodes | length) > 0 then ($nodes[] | fmt_pr) else "  \($empty)" end), "";
+      [
+        "", "Relevant pull requests in \($repo)", "",
+        (if $show_local then section("Current branch"; "There is no pull request associated with [\($branch)]"; .data.repository.pullRequests.nodes) else empty end),
+        section("Created by you"; "You have no open pull requests"; .data.createdBy.nodes),
+        section("Requesting a code review from you"; "You have no pull requests to review"; .data.needsReview.nodes)
+      ] | .[]'
   fi
 }
 
@@ -272,29 +556,56 @@ pr_view() {
   _check_json "$json_pr_fields"
   _resolve_repo
   if [ -n "$JSON" ]; then
-    owner="${REPO%/*}"; name="${REPO#*/}"
     _gql_build "$JSON"
-    query='query {
-      repository(owner: "'"$owner"'", name: "'"$name"'") {
-        pullRequest(number: '"$PR_NUMBER"') { '"$gql"' }
-      }
-    }'
-    _gh_graphql "$query" | jq ".data.repository.pullRequest | $proj"
+    _gql_repo "pullRequest(number: $PR_NUMBER) { $gql }"
+    _gh_graphql "query { $gql_q }" | jq ".data.repository.pullRequest | $proj"
   else
-    _gh_api_query "repos/$REPO/pulls/$PR_NUMBER" | \
-      jq -r '"title:\t\(.title)
-state:\t\(if .merged then "merged" else .state end)
-author:\t\(.user.login)
+    local cmt_field=""
+    [ "$COMMENTS" = true ] && cmt_field="comments(first: 100) { nodes { author { login } authorAssociation includesCreatedEdit body } }"
+    _gql_repo "pullRequest(number: $PR_NUMBER) {
+      title state number url additions deletions body
+      author { login ... on User { name } }
+      labels(first: 100) { nodes { name } }
+      assignees(first: 50) { nodes { login } }
+      reviewRequests(first: 50) { nodes { requestedReviewer { ... on User { login } ... on Team { name } } } }
+      projectItems(first: 50) { nodes { project { title } } }
+      milestone { title }
+      autoMergeRequest { mergeMethod }
+      $cmt_field
+    }"
+    _gh_graphql "query { $gql_q }" | jq -r --argjson show_cmt "$COMMENTS" '
+      .data.repository.pullRequest |
+      if $show_cmt then
+        ((.comments.nodes // [])[] |
+          "author:\t\(.author.login)
+association:\t\(.authorAssociation | ascii_downcase)
+edited:\t\(.includesCreatedEdit)
+status:\tnone
+--
+\(.body)
+--")
+      else
+        "title:\t\(.title)
+state:\t\(.state)
+author:\t\(.author.login)\(if (.author.name // "") != "" then " (\(.author.name))" else "" end)
+labels:\t\(.labels.nodes | map(.name) | join(", "))
+assignees:\t\(.assignees.nodes | map(.login) | join(", "))
+reviewers:\t\(.reviewRequests.nodes | map(.requestedReviewer.login // .requestedReviewer.name) | join(", "))
+projects:\t\(.projectItems.nodes | map(.project.title) | join(", "))
+milestone:\t\(.milestone.title // "")
 number:\t\(.number)
-url:\t\(.html_url)
+url:\t\(.url)
 additions:\t\(.additions)
 deletions:\t\(.deletions)
+auto-merge:\t\(if .autoMergeRequest then "enabled" else "disabled" end)
 --
-\(.body)"'
+\(.body)"
+      end'
   fi
 }
 
 # helpers
+## repo
 _resolve_repo() {
   [ -n "$REPO" ] && [ "$REPO" != "current repo" ] && return
   origin_url=$(git config --get remote.origin.url)
@@ -309,29 +620,34 @@ _resolve_repo() {
   REPO="${REPO%.git}"
 }
 
-## api
-_update_query() {
-  [ -z "$2" ] && return
-  [ -z "$query" ] && query="?" || query="$query&"
-  query="$query$1=$2"
-}
-
-_gh_api_query() {
-  _gh_api "$1$query"
-}
-
-_gh_api() {
-  [ -f "$auth_file" ] && auth_token=$(cat "$auth_file")
-  curl_call="curl -sL -H \"Accept: application/vnd.github+json\" -H \"X-GitHub-Api-Version: 2022-11-28\""
-  [ -n "$auth_token" ] && curl_call="$curl_call -H \"Authorization: Bearer $auth_token\""
-  result=$(eval "$curl_call 'https://api.github.com/$1'")
-  if printf "%s" "$result" | jq -e 'has("message")' > /dev/null 2>&1; then
-    printf "%s" "$result" | jq -r '.message' >&2
+_resolve_pr() {
+  local target="${1:-}"
+  if [[ "$target" =~ ^[0-9]+$ ]]; then
+    PR_NUMBER="$target"
+    return
+  fi
+  if [[ "$target" =~ ^https?://[^/]+/([^/]+/[^/]+)/pull/([0-9]+) ]]; then
+    REPO="${BASH_REMATCH[1]}"
+    PR_NUMBER="${BASH_REMATCH[2]}"
+    return
+  fi
+  [ -z "$target" ] && target=$(git rev-parse --abbrev-ref HEAD 2>/dev/null)
+  if [ -z "$target" ]; then
+    printf 'Could not determine pull request\n' >&2
     exit 1
   fi
-  printf "%s" "$result"
+  local saved_q="$gql_q"
+  gql_q=""
+  _gql_repo "pullRequests(headRefName: \"$target\", states: [OPEN], first: 1) { nodes { number } }"
+  PR_NUMBER=$(_gh_graphql "query { $gql_q }" | jq -r '.data.repository.pullRequests.nodes[0].number // empty')
+  gql_q="$saved_q"
+  if [ -z "$PR_NUMBER" ]; then
+    printf 'No pull request found for branch "%s"\n' "$target" >&2
+    exit 1
+  fi
 }
 
+## graphql
 _gh_graphql() {
   [ -f "$auth_file" ] && auth_token=$(cat "$auth_file")
   body=$(jq -n --arg q "$1" '{query: $q}')
@@ -347,8 +663,119 @@ _gh_graphql() {
   printf "%s" "$result"
 }
 
+_gql_repo() {
+  local owner="${REPO%/*}" name="${REPO#*/}"
+  gql_q="$gql_q repository(owner: \"$owner\", name: \"$name\") { $1 }"
+}
+
+_gql_search() {
+  local alias="$1" search_q="$2" on_type="$3" fields="$4" limit="${5:-100}"
+  gql_q="$gql_q $alias: search(query: \"$search_q\", type: ISSUE, first: $limit) { nodes { ... on $on_type { $fields } } }"
+}
+
+# populate gql & proj variables with values from gql_<f> / proj_<f> variables
+# (defined below) for fields that need custom graphql fragments or projection.
+# Plain fields fall through to the field name by default
+_gql_build() {
+  local g_var p_var projs="" fields=()
+  gql=""
+  IFS=', ' read -ra fields <<< "$1"
+  for f in "${fields[@]}"; do
+    [ -z "$f" ] && continue
+    g_var="gql_$f" p_var="proj_$f"
+    gql+=" ${!g_var:-$f}"
+    projs+="${!p_var:-$f}, "
+  done
+  proj="{${projs%, }}"
+}
+
+### fragments / projections
+gql_author='author { login ... on User { id name } ... on Bot { id } }'
+proj_author='author: {
+  id: (.author.id // ""),
+  is_bot: (.author | has("name") | not),
+  login: .author.login,
+  name: (.author.name // .author.login)
+}'
+
+gql_labels='labels(first: 100) { nodes { id name description color } }'
+proj_labels='labels: .labels.nodes'
+
+gql_assignees='assignees(first: 50) { nodes { id login name } }'
+proj_assignees='assignees: (
+  .assignees.nodes | map({
+    id,
+    is_bot: false,
+    login,
+    name: (.name // .login)
+  })
+)'
+
+gql_milestone='milestone { number title description dueOn }'
+
+proj_stateReason='stateReason: (.stateReason // "")'
+
+proj_reviewDecision='reviewDecision: (.reviewDecision // "")'
+
+gql_statusCheckRollup='commits(last: 1) {
+  nodes {
+    commit {
+      statusCheckRollup {
+        contexts(first: 100) {
+          nodes {
+            __typename
+            ... on CheckRun {
+              completedAt conclusion detailsUrl name startedAt status
+              checkSuite { workflowRun { event workflow { name } } }
+            }
+            ... on StatusContext {
+              context description createdAt state targetUrl
+            }
+          }
+        }
+      }
+    }
+  }
+}'
+proj_statusCheckRollup='statusCheckRollup: (
+  (.commits.nodes[0].commit.statusCheckRollup.contexts.nodes // []) | map(
+    if .__typename == "CheckRun" then
+      del(.checkSuite) + { workflowName: (.checkSuite.workflowRun.workflow.name // "") }
+    else
+      del(.createdAt) + { startedAt: .createdAt }
+    end
+  )
+)'
+
+gql_comments='comments(first: 50) {
+  nodes {
+    id
+    author { login }
+    authorAssociation
+    body
+    createdAt
+    includesCreatedEdit
+    isMinimized
+    minimizedReason
+    url
+    viewerDidAuthor
+    reactionGroups {
+      content
+      users { totalCount }
+    }
+  }
+}'
+proj_comments='comments: (
+  .comments.nodes | map(. + {
+    minimizedReason: (.minimizedReason // ""),
+    reactionGroups: [.reactionGroups[] | select(.users.totalCount > 0)]
+  })
+)'
+
+## json
 json_issue_fields="assignees author body comments createdAt labels milestone number state stateReason title updatedAt url"
-json_pr_fields="additions assignees author body comments createdAt deletions labels number state title updatedAt url"
+json_pr_fields="additions assignees author body comments createdAt deletions labels mergeable number reviewDecision state statusCheckRollup title updatedAt url"
+json_pr_checks_fields="bucket completedAt description event link name startedAt state workflow"
 
 _check_json() {
   local allowed="$1" requested f
@@ -373,41 +800,17 @@ _check_json() {
   done
 }
 
-# populate gql & proj variables with values from gql_<f> / proj_<f> variables
-# (defined below) for fields that need custom graphql fragments or projection.
-# Plain fields fall through to the field name by default
-_gql_build() {
-  local g_var p_var projs="" fields=()
-  gql=""
-  IFS=', ' read -ra fields <<< "$1"
-  for f in "${fields[@]}"; do
-    [ -z "$f" ] && continue
-    g_var="gql_$f" p_var="proj_$f"
-    gql+=" ${!g_var:-$f}"
-    projs+="${!p_var:-$f}, "
-  done
-  proj="{${projs%, }}"
-}
-
-### graphql fragments / projections
-gql_author='author { login ... on User { id name } ... on Bot { id } }'
-proj_author='author: { id: (.author.id // ""), is_bot: (.author | has("name") | not), login: .author.login, name: (.author.name // .author.login) }'
-
-gql_labels='labels(first: 100) { nodes { id name description color } }'
-proj_labels='labels: .labels.nodes'
-
-gql_assignees='assignees(first: 50) { nodes { id login name } }'
-proj_assignees='assignees: (.assignees.nodes | map({id, is_bot: false, login, name: (.name // .login)}))'
-
-gql_milestone='milestone { number title description dueOn }'
-
-proj_stateReason='stateReason: (.stateReason // "")'
-
-gql_comments='comments(first: 50) { nodes { id author { login } authorAssociation body createdAt includesCreatedEdit isMinimized minimizedReason url viewerDidAuthor reactionGroups { content users { totalCount } } } }'
-proj_comments='comments: (.comments.nodes | map(. + { minimizedReason: (.minimizedReason // ""), reactionGroups: [.reactionGroups[] | select(.users.totalCount > 0)] }))'
-
 ## formatting
 _table() {
+  local header="$1"
+  if [ -t 1 ]; then
+    { printf '%b\n' "$header"; cat; } | _align_table
+  else
+    cat
+  fi
+}
+
+_align_table() {
   local input widths
   input=$(cat)
   [ -z "$input" ] && return
