@@ -227,12 +227,12 @@ test_shifu_run_required_args_unset() {
     shifu_assert_string_contains error_message "$actual" "$expected_error"
   }
   shifu_parameterize_test run_test \
-  -- flag        ""  "Required option, -a, is not set for the all command" \
-  -- option      "-a flag_value"  "Required option, --option-req, is not set for the all command" \
+  -- flag        ""  "Missing required option: all -a" \
+  -- option      "-a flag_value"  "Missing required option: all --option-req" \
   -- flag_option "-a flag_value --option-req option_value" \
-                   "Required option, -A/--flag-option-req, is not set for the all command" \
+                   "Missing required option: all -A/--flag-option-req" \
   -- positional  "-a flag_value --option-req option_value --flag-option-req flag_option_value" \
-                   "Missing positional argument POSITIONAL_ARG_1"
+                   "Missing positional argument: POSITIONAL_ARG_1"
 }
 
 shifu_test_options_after_positionals_cmd() {
@@ -381,8 +381,8 @@ test_shifu_run_required_eager_and_defer_options() {
   }
   shifu_parameterize_test run_test \
   -- both_set  "-e eager leaf-three -g defer"  0  ""  "" \
-  -- eager_set "-e eager leaf-three"  1  "Required option, -g/--defer, is not set for the leaf-three command"  "" \
-  -- none_set  "leaf-three"  1  "Required option, -e/--eager, is not set for the required-options command"  "A test required eager arg"
+  -- eager_set "-e eager leaf-three"  1  "Missing required option: leaf-three -g/--defer"  "" \
+  -- none_set  "leaf-three"  1  "Missing required option: required-options -e/--eager"  "A test required eager arg"
 }
 
 shifu_test_option_missing_value_cmd() {
@@ -397,7 +397,7 @@ shifu_test_option_missing_value_cmd() {
 test_shifu_run_option_missing_value() {
   run_test() {
     shifu_test_params option -- "$@"
-    expected="Option $option requires a value"
+    expected="Option missing value: $option"
     actual=$(shifu_run shifu_test_option_missing_value_cmd $option 2>&1)
     exit_code=$?
     shifu_assert_non_zero exit_code $exit_code
@@ -1597,7 +1597,7 @@ test_shifu_env_optr_missing_errors() {
   actual=$(shifu_run shifu_test_env_optr_cmd 2>&1)
   shifu_assert_non_zero exit_code $?
   shifu_assert_string_contains error "$actual" \
-    "Required option, -t/--token, is not set for the env-optr command"
+    "Missing required option: env-optr -t/--token"
 }
 
 shifu_test_env_list_cmd() {
@@ -1723,6 +1723,60 @@ test_shifu_help_empty_default() {
     Show this help'
   actual=$(shifu_run shifu_test_help_empty_default_cmd leaf --help 2>&1)
   shifu_assert_strings_equal help_message "$expected" "$actual"
+}
+
+shifu_test_duplicate_options_cmd() {
+  shifu_cmd_name dup-root
+  shifu_cmd_subs shifu_test_duplicate_options_leaf_cmd
+  shifu_cmd_optd :eager: -e --eager -- EAGER default_eager "Eager option"
+  shifu_cmd_optd :defer: -g --defer -- DEFER default_defer "Deferred option"
+}
+
+shifu_test_duplicate_options_leaf_cmd() {
+  shifu_cmd_name leaf
+  shifu_cmd_func no_op
+  shifu_cmd_optb -f --flag -- FLAG false true "Binary option"
+  shifu_cmd_optd -d --def -- DEF default_def "Default option"
+  shifu_cmd_optr -r --req -- REQ "Required option"
+  shifu_cmd_opto -l --lit -- LIT default_lit bare_lit "Literal optional"
+  shifu_cmd_opto -y --greedy -- GREEDY default_greedy :greedy: "Greedy optional"
+  shifu_cmd_opto -s --strict -- STRICT default_strict :strict: "Strict optional"
+  shifu_cmd_optd -m --multi -- MULTI... "" "Repeatable option"
+}
+
+test_shifu_duplicate_non_list_options() {
+  run_test() {
+    shifu_test_params @cli_args expected_flag -- "$@"
+    actual=$(shifu_run shifu_test_duplicate_options_cmd $cli_args 2>&1)
+    shifu_assert_non_zero exit_code $?
+    shifu_assert_string_contains error "$actual" "Invalid duplicate option: $expected_flag"
+  }
+  shifu_parameterize_test run_test \
+  -- optb_short        "leaf -r req -f -f"                  "-f" \
+  -- optb_long         "leaf -r req --flag --flag"          "--flag" \
+  -- optb_alias        "leaf -r req -f --flag"              "--flag" \
+  -- optb_bundle       "leaf -r req -ff"                    "-f" \
+  -- optd_space        "leaf -r req -d a -d b"              "-d" \
+  -- optd_eq           "leaf -r req --def=a --def=b"        "--def" \
+  -- optd_mixed        "leaf -r req -d a --def=b"           "--def" \
+  -- optd_attached     "leaf -r req -da -db"                "-d" \
+  -- optr_repeat       "leaf -r a -r b"                     "-r" \
+  -- opto_lit_bare     "leaf -r req -l -l"                  "-l" \
+  -- opto_lit_eq       "leaf -r req -l --lit=x"             "--lit" \
+  -- opto_greedy_val   "leaf -r req -y a -y b"              "-y" \
+  -- opto_greedy_bare  "leaf -r req -y -y"                  "-y" \
+  -- opto_greedy_eq    "leaf -r req -y --greedy=x"          "--greedy" \
+  -- opto_strict_bare  "leaf -r req -s -s"                  "-s" \
+  -- opto_strict_eq    "leaf -r req --strict=a --strict=b"  "--strict" \
+  -- eager_space       "-e a -e b leaf -r req"              "-e" \
+  -- eager_eq          "-e=a --eager=b leaf -r req"         "--eager" \
+  -- defer_space       "leaf -r req -g a -g b"              "-g" \
+  -- defer_eq          "leaf -r req -g a --defer=b"         "--defer"
+}
+
+test_shifu_repeatable_option_still_allowed() {
+  shifu_run shifu_test_duplicate_options_cmd leaf -r req -m one -m two --multi=three
+  shifu_assert_zero exit_code $?
 }
 
 # Testing utilities
