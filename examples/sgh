@@ -115,9 +115,17 @@ pr_list_cmd() {
   cmd_func pr_list
   cmd_help "List pull requests in a repository"
 
-  cmd_optd -s --state -- STATE open "Filter by state: {open|closed|merged|all}"
-  cmd_optd -L --limit -- LIMIT 30 "Maximum number of items to fetch"
-  cmd_opto    --json  -- JSON "" :greedy: "Output JSON with specified fields; omit value to list fields"
+  cmd_optd    --app      -- APP      "" "Filter by GitHub App author"
+  cmd_optd -a --assignee -- ASSIGNEE "" "Filter by assignee"
+  cmd_optd -A --author   -- AUTHOR   "" "Filter by author"
+  cmd_optd -B --base     -- BASE     "" "Filter by base branch"
+  cmd_optb -d --draft    -- DRAFT    false true "Filter by draft state"
+  cmd_optd -H --head     -- HEAD     "" "Filter by head branch"
+  cmd_optd -l --label    -- LABEL... "" "Filter by label"
+  cmd_optd -L --limit    -- LIMIT    30 "Maximum number of items to fetch"
+  cmd_optd -S --search   -- SEARCH   "" "Search pull requests with query"
+  cmd_optd -s --state    -- STATE    open "Filter by state: {open|closed|merged|all}"
+  cmd_opto    --json     -- JSON "" :greedy: "Output JSON with specified fields; omit value to list fields"
 }
 
 pr_status_cmd() {
@@ -420,40 +428,58 @@ pr_checks() {
 pr_list() {
   _check_json "$json_pr_fields"
   _resolve_repo
-  case "$STATE" in
-    open)   states="[OPEN]" ;;
-    closed) states="[CLOSED, MERGED]" ;;
-    merged) states="[MERGED]" ;;
-    all)    states="[OPEN, CLOSED, MERGED]" ;;
-  esac
+
+  local fields nodes_path search_q="" has_filter=false
   if [ -n "$JSON" ]; then
     _gql_build "$JSON"
-    _gql_repo "pullRequests(
-      first: $LIMIT,
-      states: $states,
-      orderBy: { field: CREATED_AT, direction: DESC }
-    ) {
-      nodes { $gql }
-    }"
-    _gh_graphql "query { $gql_q }" | jq ".data.repository.pullRequests.nodes | map($proj)"
+    fields="$gql"
   else
+    fields='number title headRefName isCrossRepository headRepositoryOwner { login } state createdAt'
+  fi
+
+  [ -n "$APP" ]      && { has_filter=true; search_q="$search_q author:app/$APP"; }
+  [ -n "$ASSIGNEE" ] && { has_filter=true; search_q="$search_q assignee:$ASSIGNEE"; }
+  [ -n "$AUTHOR" ]   && { has_filter=true; search_q="$search_q author:$AUTHOR"; }
+  [ -n "$BASE" ]     && { has_filter=true; search_q="$search_q base:$BASE"; }
+  [ "$DRAFT" = true ] && { has_filter=true; search_q="$search_q draft:true"; }
+  [ -n "$HEAD" ]     && { has_filter=true; search_q="$search_q head:$HEAD"; }
+  [ -n "$SEARCH" ]   && { has_filter=true; search_q="$search_q $SEARCH"; }
+  while itr_list LABEL; do
+    has_filter=true
+    search_q="$search_q label:\\\"$LABEL\\\""
+  done
+
+  if [ "$has_filter" = true ]; then
+    local st=""
+    case "$STATE" in
+      open)   st="is:open" ;;
+      closed) st="is:closed" ;;
+      merged) st="is:merged" ;;
+    esac
+    _gql_search results "repo:$REPO is:pr $st$search_q" PullRequest "$fields" "$LIMIT"
+    nodes_path=".data.results.nodes"
+  else
+    case "$STATE" in
+      open)   states="[OPEN]" ;;
+      closed) states="[CLOSED, MERGED]" ;;
+      merged) states="[MERGED]" ;;
+      all)    states="[OPEN, CLOSED, MERGED]" ;;
+    esac
     _gql_repo "pullRequests(
       first: $LIMIT,
       states: $states,
       orderBy: { field: CREATED_AT, direction: DESC }
     ) {
-      nodes {
-        number
-        title
-        headRefName
-        isCrossRepository
-        headRepositoryOwner { login }
-        state
-        createdAt
-      }
+      nodes { $fields }
     }"
+    nodes_path=".data.repository.pullRequests.nodes"
+  fi
+
+  if [ -n "$JSON" ]; then
+    _gh_graphql "query { $gql_q }" | jq "$nodes_path | map($proj)"
+  else
     _gh_graphql "query { $gql_q }" | jq -r '
-      .data.repository.pullRequests.nodes[] |
+      '"$nodes_path"'[] |
         (if .isCrossRepository then "\(.headRepositoryOwner.login):\(.headRefName)" else .headRefName end) as $branch |
         "\(.number)\t\(.title)\t\($branch)\t\(.state)\t\(.createdAt)"' \
       | _table "ID\tTITLE\tBRANCH\tSTATE\tCREATED"
