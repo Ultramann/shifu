@@ -6,6 +6,8 @@ The format is based on [keep a changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-25
+
 ### Added
 
 * `shifu_cmd_opto`: an optional-value option; the flag may be omitted, take a value, or appear bare. The `<bare_value>` argument sets the form: a literal (a bare flag sets the variable to the literal, a value attaches with `=`), `:greedy:` (a bare flag sets no value, `--flag value` and `--flag=value` both set one), or `:strict:` (a value attaches with `=` only, a bare flag sets no value) ([#61])
@@ -61,7 +63,8 @@ The format is based on [keep a changelog](https://keepachangelog.com/en/1.1.0/),
 * `shifu_less`: expose the `cmd` functions without the `shifu_` prefix
 * Compatibility with POSIX-based shells; tested with ash, bash, dash, ksh, and zsh
 
-[Unreleased]: https://github.com/Ultramann/shifu/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/Ultramann/shifu/compare/v0.2.2...HEAD
+[0.2.2]: https://github.com/Ultramann/shifu/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/Ultramann/shifu/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/Ultramann/shifu/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/Ultramann/shifu/releases/tag/v0.1.0
