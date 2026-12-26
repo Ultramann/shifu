@@ -462,7 +462,12 @@ _shifu_add_equals_comp_case_arms() {
 
 _shifu_validate_flag() {
   case "$1" in
-    -*) ;;
+    -|--) _shifu_error "Invalid option flag: $1" ;;
+    -*)
+      case "${1#-}" in
+        *[!a-zA-Z0-9._-]*) _shifu_error "Invalid character in option flag: $1" ;;
+      esac
+      ;;
     *) _shifu_error "Option flags must start with - or --, got: $1" ;;
   esac
 }
@@ -478,9 +483,6 @@ _shifu_validate_help_flags() {
   _shifu_set_for_looping shifu_help_flags_list shifu_help_flags
   for shifu_help_flag in $shifu_help_flags_list; do
     _shifu_validate_flag "$shifu_help_flag"
-    case "$shifu_help_flag" in
-      *'?'*|*'*'*|*'['*) _shifu_error "Help flag contains glob character: $shifu_help_flag" ;;
-    esac
   done
 }
 
