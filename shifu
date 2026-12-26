@@ -1257,9 +1257,9 @@ _shifu_case_arm_opto_literal() {
 
 _shifu_case_arm_opto_greedy() {
   if [ "$shifu_case_scope" = eager ]; then
-    shifu_case_stmt="$shifu_case_stmt) if [ \$# -ge 2 ] && case \$2 in -*) false ;; *) true ;; esac; then $1=\$2; shift 2; _shifu_ack_arg 2; else _shifu_mark_bare $1; shift; _shifu_ack_arg; fi ;;"
+    shifu_case_stmt="$shifu_case_stmt) if [ \$((\$# - _shifu_remaining_count)) -ge 2 ] && case \$2 in -*) false ;; *) true ;; esac; then $1=\$2; shift 2; _shifu_ack_arg 2; else _shifu_mark_bare $1; shift; _shifu_ack_arg; fi ;;"
   else
-    shifu_defer_case="${shifu_defer_case:-}) if [ \\\$# -ge 2 ] && case \\\$2 in -*) false ;; *) true ;; esac; then $1=\\\$2; shift 2; _shifu_ack_arg 2; else _shifu_mark_bare $1; shift; _shifu_ack_arg; fi ;;"
+    shifu_defer_case="${shifu_defer_case:-}) if [ \\\$((\\\$# - _shifu_remaining_count)) -ge 2 ] && case \\\$2 in -*) false ;; *) true ;; esac; then $1=\\\$2; shift 2; _shifu_ack_arg 2; else _shifu_mark_bare $1; shift; _shifu_ack_arg; fi ;;"
   fi
   _shifu_case_arm_equals value "$1"
 }
@@ -1296,9 +1296,9 @@ if [ \$_shifu_pos_idx -lt $shifu_pos_count ]; then _shifu_pos_idx=\$((_shifu_pos
 
 _shifu_case_require_value() {
   if [ "$shifu_case_scope" = eager ]; then
-    shifu_case_stmt="$shifu_case_stmt) [ \$# -lt 2 ] && { echo \"Option \$1 requires a value\"; _shifu_help \"\$shifu_cmd\" 1; };"
+    shifu_case_stmt="$shifu_case_stmt) [ \$((\$# - _shifu_remaining_count)) -lt 2 ] && { echo \"Option \$1 requires a value\"; _shifu_help \"\$shifu_cmd\" 1; };"
   else
-    shifu_defer_case="${shifu_defer_case:-}) [ \\\$# -lt 2 ] && { echo \\\"Option \\\$1 requires a value\\\"; _shifu_help \\\"\\\$shifu_cmd\\\" 1; };"
+    shifu_defer_case="${shifu_defer_case:-}) [ \\\$((\\\$# - _shifu_remaining_count)) -lt 2 ] && { echo \\\"Option \\\$1 requires a value\\\"; _shifu_help \\\"\\\$shifu_cmd\\\" 1; };"
   fi
 }
 
