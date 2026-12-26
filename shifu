@@ -291,10 +291,6 @@ _shifu_run() {
     eval "case \"\${1:-}\" in $shifu_help_pattern) _shifu_help \"\$shifu_cmd\" 0 ;; esac"
   fi
   _shifu_parse_args false "$shifu_cmd" "$@"
-  [ $? -ne 0 ] && _shifu_help "$shifu_cmd" 1
-  shift $_shifu_args_parsed
-  [ "${SHIFU_SET_X:-0}" = 1 ] && set +x
-  "$shifu_cmd_func" "$@"
 }
 
 _shifu_parse_args() {
@@ -303,7 +299,7 @@ _shifu_parse_args() {
   _shifu_pos_idx=0
   shifu_pos_count=0
   shifu_remaining_declared=false
-  _shifu_in_remaining=false
+  _shifu_remaining_count=0
   _shifu_end_of_options=false
   shifu_arg_stmt=""
   shifu_short_bin=""
@@ -322,15 +318,15 @@ _shifu_parse_args() {
   _shifu_case_close
   _shifu_args_parsed=0
   _shifu_n_args=$#
-  while [ $# -ne 0 ]; do
+  while [ $# -gt $_shifu_remaining_count ]; do
     if [ "$_shifu_end_of_options" = true ]; then
       eval "$shifu_arg_stmt" || _shifu_case_eval_error
     else
       eval "$shifu_case_stmt" || _shifu_case_eval_error
     fi
-    [ "$_shifu_in_remaining" = true ] && break
-    [ $# -eq $_shifu_n_args ] && _shifu_case_loop_error
-    _shifu_n_args=$#
+    _shifu_unparsed=$(($# - _shifu_remaining_count))
+    [ $_shifu_unparsed -eq $_shifu_n_args ] && _shifu_case_loop_error
+    _shifu_n_args=$_shifu_unparsed
   done
   if [ "$shifu_parse_eager" = true ]; then
     _shifu_set_for_looping shifu_req_variables shifu_required_variables_eager
@@ -352,6 +348,10 @@ _shifu_parse_args() {
       _shifu_help \"$shifu_cmd\" 1
     fi"
   done
+  if [ "$shifu_parse_eager" = false ]; then
+    [ "${SHIFU_SET_X:-0}" = 1 ] && set +x
+    "$shifu_cmd_func" "$@"
+  fi
 }
 
 _shifu_ack_arg() {
@@ -1013,7 +1013,6 @@ _shifu_complete_func_args() {
   _shifu_pos_idx=0
   shifu_pos_count=0
   shifu_remaining_declared=false
-  _shifu_in_remaining=false
   _shifu_end_of_options=false
   shifu_comp_remaining_fragment=''
   shifu_comp_arg_stmt=''
@@ -1203,7 +1202,7 @@ _shifu_case_close() {
   elif [ "$shifu_remaining_declared" = true ]; then
     shifu_case_stmt="$shifu_case_stmt
     eval \"\$shifu_arg_stmt\" ;;"
-    shifu_arg_stmt="_shifu_in_remaining=true"
+    shifu_arg_stmt="_shifu_rem=\"\$1\"; shift; set -- \"\$@\" \"\$_shifu_rem\"; _shifu_remaining_count=\$((_shifu_remaining_count + 1))"
   else
     if [ "$shifu_parse_eager" = true ]; then
       _shifu_append_on_new_line shifu_case_stmt "    break;;"
@@ -1285,14 +1284,14 @@ _shifu_case_arm_positional() {
 _shifu_case_positional_close() {
   if [ "$shifu_remaining_declared" = true ]; then
     shifu_arg_stmt="$shifu_arg_stmt
-  *) _shifu_in_remaining=true ;;"
+  *) _shifu_rem=\"\$1\"; shift; set -- \"\$@\" \"\$_shifu_rem\"; _shifu_remaining_count=\$((_shifu_remaining_count + 1)) ;;"
   else
     shifu_arg_stmt="$shifu_arg_stmt
   *) echo \"Unexpected positional: \$1\"; _shifu_help \"\$shifu_cmd\" 1 ;;"
   fi
   shifu_arg_stmt="$shifu_arg_stmt
 esac
-[ \"\$_shifu_in_remaining\" = true ] || { _shifu_pos_idx=\$((_shifu_pos_idx + 1)); shift; _shifu_ack_arg; }"
+if [ \$_shifu_pos_idx -lt $shifu_pos_count ]; then _shifu_pos_idx=\$((_shifu_pos_idx + 1)); shift; _shifu_ack_arg; fi"
 }
 
 _shifu_case_require_value() {
