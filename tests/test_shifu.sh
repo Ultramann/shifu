@@ -289,11 +289,59 @@ test_shifu_run_options_after_positionals() {
      "option=none one=one two=two repeated=[l_one][l_two] remaining=" \
   -- repeated_and_remaining \
      "-l l_one one -l l_two two three four" \
-     "option=none one=one two=two repeated=[l_one][l_two] remaining=[three] [four]"
+     "option=none one=one two=two repeated=[l_one][l_two] remaining=[three] [four]" \
+  -- repeated_interleaved_in_remaining \
+     "one two three -l l_one four -l l_two five" \
+     "option=none one=one two=two repeated=[l_one][l_two] remaining=[three] [four] [five]" \
+  -- option_equals_after_remaining \
+     "one two three --opt=val four" \
+     "option=val one=one two=two repeated= remaining=[three] [four]" \
+  -- multiple_options_interleaved \
+     "one two three -l l_one four --opt val five -l l_two" \
+     "option=val one=one two=two repeated=[l_one][l_two] remaining=[three] [four] [five]" \
+  -- help_after_delimiter \
+     "one two three -- --help" \
+     "option=none one=one two=two repeated= remaining=[three] [--help]"
+}
+
+shifu_test_remaining_no_pos_cmd() {
+  shifu_cmd_name remaining-no-pos
+  shifu_cmd_func shifu_test_remaining_no_pos_func
+  shifu_cmd_optd --opt -- OPTION none "value option"
+  shifu_cmd_args "remaining arguments"
+}
+
+shifu_test_remaining_no_pos_func() {
+  printf 'option=%s remaining=%s' "$OPTION" "$(shifu_test_format_args "$@")"
+}
+
+test_shifu_run_options_after_remaining_no_positionals() {
+  run_test() {
+    shifu_test_params @args expected -- "$@"
+    actual=$(shifu_run shifu_test_remaining_no_pos_cmd $args 2>&1)
+    shifu_assert_strings_equal output "$expected" "$actual"
+  }
+  shifu_parameterize_test run_test \
+  -- interleaved \
+     "r1 --opt val r2" \
+     "option=val remaining=[r1] [r2]" \
+  -- trailing \
+     "r1 r2 --opt val" \
+     "option=val remaining=[r1] [r2]" \
+  -- delimiter_stops_parsing \
+     "r1 -- --opt val r2" \
+     "option=none remaining=[r1] [--opt] [val] [r2]"
 }
 
 test_shifu_run_defer_option_after_positional() {
   shifu_run shifu_test_root_cmd sub-two leaf-four fake -G defer_val -t test_val extra args
+  shifu_assert_zero exit_code $?
+  shifu_assert_strings_equal positional "$POSITIONAL_ARG" "fake"
+  shifu_assert_strings_equal defer_def "$DEFER_DEF" "defer_val"
+  shifu_assert_strings_equal test_arg "$TEST_ARG" "test_val"
+  shifu_assert_strings_equal remaining "$leaf_four_args" "[extra] [args]"
+
+  shifu_run shifu_test_root_cmd sub-two leaf-four fake extra -G defer_val args -t test_val
   shifu_assert_zero exit_code $?
   shifu_assert_strings_equal positional "$POSITIONAL_ARG" "fake"
   shifu_assert_strings_equal defer_def "$DEFER_DEF" "defer_val"
@@ -345,7 +393,13 @@ test_shifu_run_end_of_options() {
      "option=none one=--opt two=val remaining=" \
   -- flags_anywhere_up_to_delimiter \
      "one --opt val -- two" \
-     "option=val one=one two=two remaining="
+     "option=val one=one two=two remaining=" \
+  -- delimiter_after_remaining \
+     "one two three -- --opt val four" \
+     "option=none one=one two=two remaining=[three] [--opt] [val] [four]" \
+  -- delimiter_after_remaining_with_option_before \
+     "one two three --opt val -- --opt val2" \
+     "option=val one=one two=two remaining=[three] [--opt] [val2]"
 }
 
 shifu_test_end_of_options_no_args_cmd() {
@@ -1428,6 +1482,7 @@ test_shifu_run_bundle() {
   -- exact_multi           "-readonly one"   "false false false none true none none none one"   2 \
   -- delimiter             "-- -ab one"      "false false false none false none none none -ab"  2 \
   -- after_pos             "one -ab"         "true true false none false none none none one"    2 \
+  -- after_remaining       "one r1 -ab"      "true true false none false none none none one"    2 \
   -- attached              "-oauto one"      "false false false auto false none none none one"  2 \
   -- attached_tail         "-aboauto one"    "true true false auto false none none none one"    2 \
   -- attached_mid          "-aob one"        "true false false b false none none none one"      2 \
