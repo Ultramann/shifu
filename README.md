@@ -182,7 +182,7 @@ parse -vh in.txt            # prints help
 
 ### Interspersed options and arguments
 
-Options may appear before or after positional arguments. Non-option arguments fill positionals in declaration order, then overflow into remaining arguments. Once an argument overflows into the remaining arguments, any later option is captured as data rather than parsed.
+Options may appear before or after positional and remaining arguments. Non-option arguments fill positionals in declaration order, then overflow into remaining arguments. Option parsing continues until `--` is encountered.
 
 ```sh
 parse -n report in.txt -v
@@ -192,7 +192,7 @@ parse in.txt -vf -n report
 parse -n report -v in.txt a.txt b.txt
   # VERBOSE=true, FORCE=false, OUTPUT=stdout, COLOR=auto, NAME=report, SOURCE=in.txt, $@=(a.txt b.txt)
 parse -n report in.txt a.txt -v
-  # VERBOSE=false, FORCE=false, OUTPUT=stdout, COLOR=auto, NAME=report, SOURCE=in.txt, $@=(a.txt -v)
+  # VERBOSE=true, FORCE=false, OUTPUT=stdout, COLOR=auto, NAME=report, SOURCE=in.txt, $@=(a.txt)
 ```
 
 ### End-of-options delimiter

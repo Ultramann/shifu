@@ -6,6 +6,10 @@ The format is based on [keep a changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+* Options may now appear after remaining arguments (`shifu_cmd_args`), continuing to parse until only remaining arguments or the end-of-options delimiter (`--`) are left ([#75])
+
 ## [0.2.2] - 2026-12-25
 
 ### Added
@@ -69,6 +73,7 @@ The format is based on [keep a changelog](https://keepachangelog.com/en/1.1.0/),
 [0.2.0]: https://github.com/Ultramann/shifu/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/Ultramann/shifu/releases/tag/v0.1.0
 
+[#75]: https://github.com/Ultramann/shifu/pull/75
 [#69]: https://github.com/Ultramann/shifu/pull/69
 [#68]: https://github.com/Ultramann/shifu/pull/68
 [#66]: https://github.com/Ultramann/shifu/pull/66
