@@ -10,6 +10,10 @@ The format is based on [keep a changelog](https://keepachangelog.com/en/1.1.0/),
 
 * Options may now appear after remaining arguments (`shifu_cmd_args`), continuing to parse until only remaining arguments or the end-of-options delimiter (`--`) are left ([#75])
 
+### Changed
+
+* Option and help flags are now validated to start with `-` (not bare `-` or `--`) and contain only letters, digits, `.`, `_`, or `-`
+
 ## [0.2.2] - 2026-12-25
 
 ### Added

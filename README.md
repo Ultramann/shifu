@@ -580,7 +580,7 @@ There are six option and argument declaration functions:
 | Argument | `shifu_cmd_argr` | Required positional argument |
 | Argument | `shifu_cmd_args` | Remaining arguments          |
 
-Option functions (`shifu_cmd_optb`, `shifu_cmd_optd`, `shifu_cmd_opto`, `shifu_cmd_optr`) parse flagged arguments into variables. They take one or more flags (e.g. `-v`, `--verbose`) and, for single-value options, `=ENV_VAR` [environment variables](#environment-variables) before a required `--` separator, followed by parsing configuration. Argument functions (`shifu_cmd_argr`, `shifu_cmd_args`) parse positional arguments by order of declaration.
+Option functions (`shifu_cmd_optb`, `shifu_cmd_optd`, `shifu_cmd_opto`, `shifu_cmd_optr`) parse flagged arguments into variables. They take one or more flags (e.g. `-v`, `--verbose`) and, for single-value options, `=ENV_VAR` [environment variables](#environment-variables) before a required `--` separator, followed by parsing configuration. Flags must start with `-` (not bare `-` or `--`) and contain only letters, digits, `.`, `_`, or `-`. Argument functions (`shifu_cmd_argr`, `shifu_cmd_args`) parse positional arguments by order of declaration.
 
 All option and argument functions accept a `variable` argument, the shell variable name that will be set when parsing, and a `help` string used in generated help output.
 
@@ -838,7 +838,7 @@ Shifu has a few variables that can be set after sourcing to change default behav
   ```
 
 #### `shifu_help_flags`
-* Space-separated list of flags that trigger help output, override to change which flags show help
+* Space-separated list of flags that trigger help output, override to change which flags show help. Follows the same flag rules as option functions (starts with `-`, not bare `-` or `--`, only letters, digits, `.`, `_`, or `-`)
 * Type: string
 * Default: `"-h --help"`
 * Example

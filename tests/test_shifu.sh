@@ -756,6 +756,54 @@ test_shifu_run_bad_flag_format() {
   shifu_assert_strings_equal error_message "$expected" "$actual"
 }
 
+test_shifu_validate_flag_invalid() {
+  run_test() {
+    shifu_test_params flag expected -- "$@"
+    actual=$(_shifu_validate_flag "$flag" 2>&1)
+    shifu_assert_non_zero exit_code $?
+    shifu_assert_strings_equal error_message "$expected" "$actual"
+  }
+  shifu_parameterize_test run_test \
+  -- no_dash             "flag"           "Option flags must start with - or --, got: flag" \
+  -- bare_dash           "-"              "Invalid option flag: -" \
+  -- glob_question_mark  "-?"             "Invalid character in option flag: -?" \
+  -- glob_star           "--*"            "Invalid character in option flag: --*" \
+  -- glob_bracket        "--[flag-name]"  "Invalid character in option flag: --[flag-name]" \
+  -- case_pipe           "--flag|name"    "Invalid character in option flag: --flag|name" \
+  -- case_left_paren     "--flag(name"    "Invalid character in option flag: --flag(name" \
+  -- case_right_paren    "--flag)name"    "Invalid character in option flag: --flag)name" \
+  -- shell_dollar        '--flag$name'    'Invalid character in option flag: --flag$name' \
+  -- shell_quote         "--flag'name"    "Invalid character in option flag: --flag'name" \
+  -- shell_backslash     '--flag\name'    'Invalid character in option flag: --flag\name' \
+  -- shell_semicolon     "--flag;name"    "Invalid character in option flag: --flag;name" \
+  -- printf_percent      "--flag%name"    "Invalid character in option flag: --flag%name" \
+  -- equals              "--flag=name"    "Invalid character in option flag: --flag=name" \
+  -- space               "--flag name"    "Invalid character in option flag: --flag name"
+}
+
+test_shifu_validate_flag_bare_double_dash() {
+  expected="Invalid option flag: --"
+  actual=$(_shifu_validate_flag "--" 2>&1)
+  shifu_assert_non_zero exit_code $?
+  shifu_assert_strings_equal error_message "$expected" "$actual"
+}
+
+test_shifu_validate_flag_valid() {
+  run_test() {
+    shifu_test_params flag -- "$@"
+    actual=$(_shifu_validate_flag "$flag" 2>&1)
+    shifu_assert_zero exit_code $?
+    shifu_assert_empty output "$actual"
+  }
+  shifu_parameterize_test run_test \
+  -- short_letter            "-a" \
+  -- short_digit             "-1" \
+  -- single_dash_multi_char  "-flagname" \
+  -- long_hyphen             "--flag-name" \
+  -- long_underscore         "--flag_name" \
+  -- long_dot                "--flag.name"
+}
+
 test_shifu_help() {
   _shifu_setup
   expected='Test cmd all help
@@ -1303,9 +1351,9 @@ test_shifu_help_flags_validation() {
   }
   shifu_parameterize_test run_test \
   -- no_dash        "help"     "Option flags must start with - or --, got: help" \
-  -- glob_question  "-?"       "Help flag contains glob character: -?" \
-  -- glob_star      "--*"      "Help flag contains glob character: --*" \
-  -- glob_bracket   "--[abc]"  "Help flag contains glob character: --[abc]"
+  -- glob_question  "-?"       "Invalid character in option flag: -?" \
+  -- glob_star      "--*"      "Invalid character in option flag: --*" \
+  -- glob_bracket   "--[abc]"  "Invalid character in option flag: --[abc]"
 }
 
 test_shifu_itr_list_empty() {
