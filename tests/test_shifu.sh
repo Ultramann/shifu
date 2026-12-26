@@ -449,20 +449,23 @@ shifu_test_option_missing_value_cmd() {
 
   shifu_cmd_optd -o --option-with-value -- OPTION_VALUE default_value "Option that requires a value"
   shifu_cmd_optd -t --test-opt -- TEST_OPT test_default "Test option with value"
+  shifu_cmd_args "remaining arguments"
 }
 
 test_shifu_run_option_missing_value() {
   run_test() {
-    shifu_test_params option -- "$@"
-    expected="Option $option requires a value"
-    actual=$(shifu_run shifu_test_option_missing_value_cmd $option 2>&1)
+    shifu_test_params option_missing_value @args -- "$@"
+    expected="Option $option_missing_value requires a value"
+    actual=$(shifu_run shifu_test_option_missing_value_cmd $args 2>&1)
     exit_code=$?
     shifu_assert_non_zero exit_code $exit_code
     shifu_assert_string_contains error_message "$actual" "$expected"
   }
   shifu_parameterize_test run_test \
-  -- long_option  "--option-with-value" \
-  -- short_option "-o"
+  -- long_option      "--option-with-value"  "--option-with-value"     \
+  -- short_option     "-o"                   "-o"                      \
+  -- long_after_rem   "--option-with-value"  "r1 --option-with-value"  \
+  -- short_after_rem  "-o"                   "r1 -o"
 }
 
 test_shifu_run_optd_equals_value() {
@@ -522,18 +525,19 @@ test_shifu_run_opto_value() {
     shifu_assert_equal remaining "$opto_remaining" "$remaining"
   }
   shifu_parameterize_test run_test \
-  -- literal_absent  ""                 LITERAL  none    no   ""       \
-  -- literal_bare    "--literal"        LITERAL  always  yes  ""       \
-  -- literal_equals  "--literal=never"  LITERAL  never   no   ""       \
-  -- literal_space   "--literal one"    LITERAL  always  yes  "[one]"  \
-  -- greedy_absent   ""                 GREEDY   none    no   ""       \
-  -- greedy_bare     "--greedy"         GREEDY   none    yes  ""       \
-  -- greedy_equals   "--greedy=never"   GREEDY   never   no   ""       \
-  -- greedy_space    "--greedy one"     GREEDY   one     no   ""       \
-  -- strict_absent   ""                 STRICT   none    no   ""       \
-  -- strict_bare     "--strict"         STRICT   none    yes  ""       \
-  -- strict_equals   "--strict=never"   STRICT   never   no   ""       \
-  -- strict_space    "--strict one"     STRICT   none    yes  "[one]"
+  -- literal_absent   ""                 LITERAL  none    no   ""       \
+  -- literal_bare     "--literal"        LITERAL  always  yes  ""       \
+  -- literal_equals   "--literal=never"  LITERAL  never   no   ""       \
+  -- literal_space    "--literal one"    LITERAL  always  yes  "[one]"  \
+  -- greedy_absent    ""                 GREEDY   none    no   ""       \
+  -- greedy_bare      "--greedy"         GREEDY   none    yes  ""       \
+  -- greedy_equals    "--greedy=never"   GREEDY   never   no   ""       \
+  -- greedy_space     "--greedy one"     GREEDY   one     no   ""       \
+  -- greedy_trailing  "one --greedy"     GREEDY   none    yes  "[one]"  \
+  -- strict_absent    ""                 STRICT   none    no   ""       \
+  -- strict_bare      "--strict"         STRICT   none    yes  ""       \
+  -- strict_equals    "--strict=never"   STRICT   never   no   ""       \
+  -- strict_space     "--strict one"     STRICT   none    yes  "[one]"
 }
 
 test_shifu_run_defer_and_eager_equals_value() {
