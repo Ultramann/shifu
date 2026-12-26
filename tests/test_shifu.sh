@@ -278,9 +278,12 @@ test_shifu_run_options_after_positionals() {
   -- option_before_remaining \
      "one two --opt val three four" \
      "option=val one=one two=two repeated= remaining=[three] [four]" \
-  -- dash_data_in_remaining \
+  -- option_after_remaining \
      "one two three --opt val" \
-     "option=none one=one two=two repeated= remaining=[three] [--opt] [val]" \
+     "option=val one=one two=two repeated= remaining=[three]" \
+  -- option_between_remaining \
+     "one two three --opt val four" \
+     "option=val one=one two=two repeated= remaining=[three] [four]" \
   -- repeatable_interspersed \
      "-l l_one one -l l_two two" \
      "option=none one=one two=two repeated=[l_one][l_two] remaining=" \
