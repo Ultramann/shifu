@@ -745,9 +745,19 @@ _shifu_cmd_optr() {
       _shifu_opt_build shifu_req_flags '' '/' "$@"
       shift $shifu_opt_count
       _shifu_guard_arg_order "$1"
-      _shifu_var_require "$1" "$shifu_req_flags"
-      _shifu_case_arm_value "$1"
-      _shifu_var_env_seed "$1"
+      _shifu_strip_list_suffix "$1"
+      if [ "$shifu_is_list" = true ]; then
+        [ -n "${shifu_opt_env:-}" ] && \
+          _shifu_error "Cannot combine repeatable (...) with env-var fallback: $shifu_list_var"
+        _shifu_var_set "$shifu_list_var" ""
+        unset "$shifu_list_var" "${shifu_list_var}_LIST"
+        _shifu_var_require "${shifu_list_var}_LIST" "$shifu_req_flags"
+        _shifu_case_arm_append "$shifu_list_var"
+      else
+        _shifu_var_require "$1" "$shifu_req_flags"
+        _shifu_case_arm_value "$1"
+        _shifu_var_env_seed "$1"
+      fi
       if [ "$shifu_arg_scope" = defer ]; then
         shifu_defer_help="${shifu_defer_help:-} $1\n    $2\n    Required"
         _shifu_append_env_help shifu_defer_help
