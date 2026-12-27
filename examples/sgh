@@ -434,7 +434,7 @@ pr_list() {
     _gql_build "$JSON"
     fields="$gql"
   else
-    fields='number title headRefName isCrossRepository headRepositoryOwner { login } state createdAt'
+    fields='number title headRefName isCrossRepository headRepositoryOwner { login } state isDraft createdAt'
   fi
 
   [ -n "$APP" ]      && { has_filter=true; search_q="$search_q author:app/$APP"; }
@@ -481,7 +481,7 @@ pr_list() {
     _gh_graphql "query { $gql_q }" | jq -r '
       '"$nodes_path"'[] |
         (if .isCrossRepository then "\(.headRepositoryOwner.login):\(.headRefName)" else .headRefName end) as $branch |
-        "\(.number)\t\(.title)\t\($branch)\t\(.state)\t\(.createdAt)"' \
+        "\(.number)\t\(.title)\t\($branch)\t\(if .state == "OPEN" and .isDraft then "DRAFT" else .state end)\t\(.createdAt)"' \
       | _table "ID\tTITLE\tBRANCH\tSTATE\tCREATED"
   fi
 }
@@ -536,7 +536,7 @@ pr_status() {
            elif .reviewDecision == "REVIEW_REQUIRED" then "- Review required" else null end),
           (if ($show_conflict | not) then null
            elif .mergeable == "MERGEABLE" then "✓ No merge conflicts"
-           elif .mergeable == "CONFLICTING" then "× Has merge conflicts"
+           elif .mergeable == "CONFLICTING" then "× Merge conflicts"
            elif .mergeable == "UNKNOWN" then "- Checking merge conflicts" else null end)
         ] | map(select(. != null))) as $parts |
         "  #\(.number)  \(.title) [\(.headRefName)]" +
