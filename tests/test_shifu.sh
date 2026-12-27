@@ -1429,6 +1429,12 @@ shifu_test_list_optd_w_default_cmd() {
   shifu_cmd_optd -i --item -- ITEM... "zero" "list of items"
 }
 
+shifu_test_list_optr_cmd() {
+  shifu_cmd_name list-optr
+  shifu_cmd_func shifu_test_list_optd_func
+  shifu_cmd_optr -i --item -- ITEM... "list of items"
+}
+
 shifu_test_list_optd_func() {
   result=""
   while shifu_itr_list ITEM; do
@@ -1452,7 +1458,23 @@ test_shifu_run_optd_list() {
   -- long_equals      shifu_test_list_optd_cmd            "--item=one"          "one," \
   -- short_equals     shifu_test_list_optd_cmd            "-i=one"              "one," \
   -- default_no_args  shifu_test_list_optd_w_default_cmd  ""                    "zero," \
-  -- default_w_args   shifu_test_list_optd_w_default_cmd  "-i one"              "zero,one,"
+  -- default_w_args   shifu_test_list_optd_w_default_cmd  "-i one"              "zero,one," \
+  -- optr_single      shifu_test_list_optr_cmd            "--item one"          "one," \
+  -- optr_multiple    shifu_test_list_optr_cmd            "--item a -i b -i c"  "a,b,c," \
+  -- optr_attached    shifu_test_list_optr_cmd            "-ione -itwo"         "one,two," \
+  -- optr_long_eq     shifu_test_list_optr_cmd            "--item=one"          "one," \
+  -- optr_short_eq    shifu_test_list_optr_cmd            "-i=one"              "one,"
+}
+
+test_shifu_run_optr_list_edge_cases() {
+  actual=$(shifu_run shifu_test_list_optr_cmd --item "" 2>&1)
+  shifu_assert_zero empty_val_exit $?
+  shifu_assert_strings_equal empty_val_output "," "$actual"
+
+  actual=$(ITEM_LIST="stale#=|=#'" shifu_run shifu_test_list_optr_cmd 2>&1)
+  shifu_assert_non_zero stale_env_exit $?
+  shifu_assert_string_contains stale_env_err "$actual" \
+    "Required option, -i/--item, is not set for the list-optr command"
 }
 
 shifu_test_defer_list_cmd() {
@@ -1496,6 +1518,13 @@ test_shifu_run_scoped_repeatable_option() {
   -- eager_space  shifu_test_eager_list_cmd  "-l one -l two leaf"  "one,two," \
   -- eager_attch  shifu_test_eager_list_cmd  "-lone -ltwo leaf"    "one,two," \
   -- eager_eq     shifu_test_eager_list_cmd  "-l=one -l=two leaf"  "one,two,"
+}
+
+test_shifu_run_optr_list_required_errors() {
+  actual=$(shifu_run shifu_test_list_optr_cmd 2>&1)
+  shifu_assert_non_zero exit_code $?
+  shifu_assert_string_contains error_message "$actual" \
+    "Required option, -i/--item, is not set for the list-optr command"
 }
 
 shifu_test_bundle_cmd() {
