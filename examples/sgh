@@ -33,23 +33,25 @@ api_cmd() {
 ## auth
 auth_cmd() {
   cmd_name auth
-  cmd_subs auth_clear_cmd auth_set_cmd
+  cmd_subs auth_login_cmd auth_logout_cmd
   cmd_help "Authenticate sgh with GitHub"
 }
 
-auth_clear_cmd() {
-  cmd_name clear
-  cmd_func auth_clear
-  cmd_help "Clear token for authentication"
+auth_login_cmd() {
+  cmd_name login
+  cmd_func auth_login
+  cmd_help "Log in to a GitHub account"
+
+  cmd_optd --hostname =GH_HOST -- HOSTNAME github.com "The hostname of the GitHub instance to authenticate with"
+  cmd_optb --with-token        -- WITH_TOKEN false true "Read token from standard input"
 }
 
-auth_set_cmd() {
-  cmd_name set
-  cmd_func auth_set
-  cmd_help "Set token for authentication"
+auth_logout_cmd() {
+  cmd_name logout
+  cmd_func auth_logout
+  cmd_help "Log out of a GitHub account"
 
-  cmd_argr PAT "Personal access token, documentation:
-      https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens"
+  cmd_optd --hostname =GH_HOST -- HOSTNAME github.com "The hostname of the GitHub instance to log out of"
 }
 
 ## issue
@@ -150,7 +152,7 @@ pr_view_cmd() {
 # implementations
 ## api
 api_call() {
-  [ -f "$auth_file" ] && auth_token=$(cat "$auth_file")
+  _resolve_token
 
   ENDPOINT="${ENDPOINT#/}"
   case "$ENDPOINT" in
@@ -187,24 +189,61 @@ api_call() {
     curl_call="$curl_call --data-binary \"@$INPUT\""
   fi
 
-  case "$HOSTNAME" in
-    github.com) api_host="api.github.com"; api_path="" ;;
-    *)          api_host="$HOSTNAME";      api_path="/api/v3" ;;
-  esac
+  _api_base "$HOSTNAME"
   case "$ENDPOINT" in
     http://*|https://*) url="$ENDPOINT" ;;
-    *) url="https://${api_host}${api_path}/$ENDPOINT" ;;
+    *) url="${rest_url}/$ENDPOINT" ;;
   esac
   eval "$curl_call '$url'"
 }
 
 ## auth
-auth_clear() {
-  [ -f "$HOME/.sgh" ] && rm "$HOME/.sgh"
+auth_login() {
+  if [ -n "${GH_TOKEN:-}" ] || [ -n "${GITHUB_TOKEN:-}" ]; then
+    local env_var="GITHUB_TOKEN"
+    [ -n "${GH_TOKEN:-}" ] && env_var="GH_TOKEN"
+    printf 'The value of the %s environment variable is being used for authentication.\n' "$env_var" >&2
+    printf 'To have sgh store credentials instead, first clear the value from the environment.\n' >&2
+    exit 1
+  fi
+
+  if [ "$WITH_TOKEN" != true ]; then
+    printf 'Use --with-token to pass a token on standard input\n' >&2
+    exit 1
+  fi
+
+  local token
+  IFS= read -r token || true
+  token="${token%$'\r'}"
+  if [ -z "$token" ]; then
+    printf 'No token provided on standard input\n' >&2
+    exit 1
+  fi
+
+  local rest_url http_code body
+  _api_base "$HOSTNAME"
+  body=$(curl -sS -w '\n%{http_code}' \
+    -H "Accept: application/vnd.github+json" \
+    -H "Authorization: Bearer $token" \
+    -H "X-GitHub-Api-Version: 2022-11-28" \
+    "${rest_url}/user") || exit 1
+  http_code="${body##*$'\n'}"
+  if [ "$http_code" -ne 200 ]; then
+    printf 'error validating token: HTTP %s\n' "$http_code" >&2
+    exit 1
+  fi
+
+  (umask 077 && printf '%s' "$token" > "$auth_file")
+  chmod 600 "$auth_file"
 }
 
-auth_set() {
-  printf "$PAT" > "$auth_file"
+auth_logout() {
+  if [ ! -f "$auth_file" ]; then
+    printf 'Not logged in to %s\n' "$HOSTNAME" >&2
+    exit 1
+  fi
+  rm "$auth_file"
+  printf 'Logged out of %s\n' "$HOSTNAME" >&2
 }
 
 ## issue
@@ -605,6 +644,32 @@ auto-merge:\t\(if .autoMergeRequest then "enabled" else "disabled" end)
 }
 
 # helpers
+## api
+_api_base() {
+  case "$1" in
+    github.com)
+      rest_url="https://api.github.com"
+      graphql_url="https://api.github.com/graphql"
+      ;;
+    *)
+      rest_url="https://$1/api/v3"
+      graphql_url="https://$1/api/graphql"
+      ;;
+  esac
+}
+
+## auth
+_resolve_token() {
+  auth_token=""
+  if [ -n "${GH_TOKEN:-}" ]; then
+    auth_token="$GH_TOKEN"
+  elif [ -n "${GITHUB_TOKEN:-}" ]; then
+    auth_token="$GITHUB_TOKEN"
+  elif [ -f "$auth_file" ]; then
+    auth_token=$(cat "$auth_file")
+  fi
+}
+
 ## repo
 _resolve_repo() {
   [ -n "$REPO" ] && [ "$REPO" != "current repo" ] && return
@@ -649,13 +714,15 @@ _resolve_pr() {
 
 ## graphql
 _gh_graphql() {
-  [ -f "$auth_file" ] && auth_token=$(cat "$auth_file")
+  _resolve_token
+  local graphql_url
+  _api_base "${GH_HOST:-github.com}"
   body=$(jq -n --arg q "$1" '{query: $q}')
   result=$(curl -sL \
     -H "Authorization: Bearer $auth_token" \
     -H "Content-Type: application/json" \
     -d "$body" \
-    https://api.github.com/graphql)
+    "$graphql_url")
   if printf "%s" "$result" | jq -e 'has("errors")' > /dev/null 2>&1; then
     printf "%s" "$result" | jq -r '.errors[].message' >&2
     exit 1
