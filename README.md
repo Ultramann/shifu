@@ -615,22 +615,7 @@ All option and argument functions accept a `variable` argument, the shell variab
   cli                   # OUTPUT=out
   cli --output result   # OUTPUT=result
   ```
-* Repeatable flag
-  * Suffix the variable name with `...` to make the flag repeatable: each time it is used, its argument is accrued instead of overwriting the previous value
-  * Iterate the accrued arguments with [`shifu_itr_list`](#shifu_itr_list); the variable itself is not assigned the values
-  * A non-empty `<default>` becomes the first item in the list, only one default item is supported
-  * Signature
-    ```sh
-    shifu_cmd_optd <flags> -- <variable>... <default> <help>
-    ```
-  * Example
-    ```sh
-    shifu_cmd_optd -i --item -- ITEM... "" "List of items"
-    ```
-    ```sh
-    cli                          # ITEM has no values
-    cli --item a --item b -i c   # ITEM has values: a, b, c
-    ```
+* Suffix the variable name with `...` to make the flag repeatable; see [Repeatable options](#repeatable-options)
 
 #### `shifu_cmd_opto`
 * Optional-value option
@@ -696,6 +681,7 @@ All option and argument functions accept a `variable` argument, the shell variab
   cli             # error: missing required option
   cli --env dev   # ENV=dev
   ```
+* Suffix the variable name with `...` to make the flag repeatable, requiring at least one value; see [Repeatable options](#repeatable-options)
 
 #### `shifu_cmd_argr`
 * Required positional argument
@@ -751,6 +737,24 @@ Option functions called in a parent command require a mode as the first argument
   cli --config myconfig sub
   ```
 
+##### Repeatable options
+
+Options declared with `shifu_cmd_optd` and `shifu_cmd_optr` can be made repeatable by suffixing the variable name with `...`. Each time the flag is used, its value is collected into a list instead of overwriting the previous value. Iterate the collected values with [`shifu_itr_list`](#shifu_itr_list); the variable itself is not assigned the values.
+
+* Repeatable flags cannot be combined with `=ENV_VAR` environment variables
+* `shifu_cmd_optd`: a non-empty `<default>` becomes the first item in the list (only one default item is supported)
+* `shifu_cmd_optr`: the flag must be provided at least once or shifu errors
+
+```sh
+shifu_cmd_optd --def -- DEFAULT...  "" "Optional list of values"
+shifu_cmd_optr --req -- REQUIRED...    "Required list of values"
+```
+```sh
+cli --def a --def b --req x  # DEFAULT has values: a, b; REQUIRED has values: x
+cli --req x --req y          # DEFAULT has no values;    REQUIRED has values: x, y
+cli --def a                  # error: missing required option (--req)
+```
+
 ##### Environment variables
 
 Options declared with `shifu_cmd_optd`, `shifu_cmd_opto`, and `shifu_cmd_optr` can be set from one or more environment variables by listing `=ENV_VAR` with the flags before the `--` separator. Precedence is `flag > environment variable > default`.
@@ -773,7 +777,7 @@ Rules:
 1. Configuration errors
    1. Declaring only `=ENV_VAR` tokens without at least one `-`/`--` flag
    1. Invalid shell identifier used for `ENV_VAR`
-   1. Combining `=ENV_VAR` with repeatable (`...`) flags on `shifu_cmd_optd`
+   1. Combining `=ENV_VAR` with repeatable (`...`) flags
 
 ##### Positional and remaining argument declaration rules
 
@@ -849,8 +853,8 @@ Shifu has a few variables that can be set after sourcing to change default behav
 ### Miscellaneous
 
 #### `shifu_itr_list`
-* Enables iteration over arguments accrued by a repeatable flag (see [`shifu_cmd_optd`](#shifu_cmd_optd))
-* Use in `while` loop, passing variable name (without `...`). Each time through the loop, the variable is set to the next accrued value
+* Enables iteration over values collected by a repeatable flag (see [`shifu_cmd_optd`](#shifu_cmd_optd) and [`shifu_cmd_optr`](#shifu_cmd_optr))
+* Use in `while` loop, passing variable name (without `...`). Each time through the loop, the variable is set to the next collected value
 * Example
   ```sh
   shifu_cmd_optd -i --item -- ITEM... "" "List of items"
