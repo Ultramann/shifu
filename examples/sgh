@@ -33,23 +33,44 @@ api_cmd() {
 ## auth
 auth_cmd() {
   cmd_name auth
-  cmd_subs auth_clear_cmd auth_set_cmd
+  cmd_subs auth_login_cmd auth_logout_cmd auth_status_cmd auth_token_cmd
   cmd_help "Authenticate sgh with GitHub"
 }
 
-auth_clear_cmd() {
-  cmd_name clear
-  cmd_func auth_clear
-  cmd_help "Clear token for authentication"
+auth_login_cmd() {
+  cmd_name login
+  cmd_func auth_login
+  cmd_help "Log in to a GitHub account"
+
+  cmd_optd --hostname =GH_HOST -- HOSTNAME github.com "The hostname of the GitHub instance to authenticate with"
+  cmd_optb --with-token        -- WITH_TOKEN false true "Read token from standard input"
 }
 
-auth_set_cmd() {
-  cmd_name set
-  cmd_func auth_set
-  cmd_help "Set token for authentication"
+auth_logout_cmd() {
+  cmd_name logout
+  cmd_func auth_logout
+  cmd_help "Log out of a GitHub account"
 
-  cmd_argr PAT "Personal access token, documentation:
-      https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens"
+  cmd_optd --hostname =GH_HOST -- HOSTNAME github.com "The hostname of the GitHub instance to log out of"
+}
+
+auth_status_cmd() {
+  cmd_name status
+  cmd_func auth_status
+  cmd_help "Display active account and authentication state on each known GitHub host"
+
+  cmd_optb -a --active     -- ACTIVE false true "Display the active account only"
+  cmd_optd    --hostname   =GH_HOST -- HOSTNAME github.com "Check only a specific hostname's auth status"
+  cmd_optb -t --show-token -- SHOW_TOKEN false true "Display the auth token"
+  cmd_opto    --json       -- JSON "" :greedy: "Output JSON with specified fields; omit value to list fields"
+}
+
+auth_token_cmd() {
+  cmd_name token
+  cmd_func auth_token
+  cmd_help "Print the authentication token sgh uses for a hostname"
+
+  cmd_optd --hostname =GH_HOST -- HOSTNAME github.com "The hostname of the GitHub instance authenticated with"
 }
 
 ## issue
@@ -150,7 +171,7 @@ pr_view_cmd() {
 # implementations
 ## api
 api_call() {
-  [ -f "$auth_file" ] && auth_token=$(cat "$auth_file")
+  _resolve_token
 
   ENDPOINT="${ENDPOINT#/}"
   case "$ENDPOINT" in
@@ -187,24 +208,145 @@ api_call() {
     curl_call="$curl_call --data-binary \"@$INPUT\""
   fi
 
-  case "$HOSTNAME" in
-    github.com) api_host="api.github.com"; api_path="" ;;
-    *)          api_host="$HOSTNAME";      api_path="/api/v3" ;;
-  esac
+  _api_base "$HOSTNAME"
   case "$ENDPOINT" in
     http://*|https://*) url="$ENDPOINT" ;;
-    *) url="https://${api_host}${api_path}/$ENDPOINT" ;;
+    *) url="${rest_url}/$ENDPOINT" ;;
   esac
   eval "$curl_call '$url'"
 }
 
 ## auth
-auth_clear() {
-  [ -f "$HOME/.sgh" ] && rm "$HOME/.sgh"
+auth_login() {
+  if [ -n "${GH_TOKEN:-}" ] || [ -n "${GITHUB_TOKEN:-}" ]; then
+    local env_var="GITHUB_TOKEN"
+    [ -n "${GH_TOKEN:-}" ] && env_var="GH_TOKEN"
+    printf 'The value of the %s environment variable is being used for authentication.\n' "$env_var" >&2
+    printf 'To have sgh store credentials instead, first clear the value from the environment.\n' >&2
+    exit 1
+  fi
+
+  if [ "$WITH_TOKEN" != true ]; then
+    printf 'Use --with-token to pass a token on standard input\n' >&2
+    exit 1
+  fi
+
+  local token
+  IFS= read -r token || true
+  token="${token%$'\r'}"
+  if [ -z "$token" ]; then
+    printf 'No token provided on standard input\n' >&2
+    exit 1
+  fi
+
+  local rest_url http_code body
+  _api_base "$HOSTNAME"
+  body=$(curl -sS -w '\n%{http_code}' \
+    -H "Accept: application/vnd.github+json" \
+    -H "Authorization: Bearer $token" \
+    -H "X-GitHub-Api-Version: 2022-11-28" \
+    "${rest_url}/user") || exit 1
+  http_code="${body##*$'\n'}"
+  if [ "$http_code" -ne 200 ]; then
+    printf 'error validating token: HTTP %s\n' "$http_code" >&2
+    exit 1
+  fi
+
+  (umask 077 && printf '%s' "$token" > "$auth_file")
+  chmod 600 "$auth_file"
 }
 
-auth_set() {
-  printf "$PAT" > "$auth_file"
+auth_logout() {
+  if [ ! -f "$auth_file" ]; then
+    printf 'Not logged in to %s\n' "$HOSTNAME" >&2
+    exit 1
+  fi
+  rm "$auth_file"
+  printf 'Logged out of %s\n' "$HOSTNAME" >&2
+}
+
+auth_status() {
+  _check_json "$json_auth_status_fields"
+  local token_source=""
+  _resolve_token
+
+  if [ -z "$auth_token" ]; then
+    printf 'You are not logged into any GitHub hosts. To log in, run: sgh auth login\n' >&2
+    if [ -n "$JSON" ]; then
+      printf '{\n  "hosts": {}\n}\n'
+      return 0
+    fi
+    exit 1
+  fi
+
+  local rest_url hdr_file body http_code login scopes
+  _api_base "$HOSTNAME"
+  hdr_file=$(mktemp)
+  body=$(curl -sS -D "$hdr_file" -w '\n%{http_code}' \
+    -H "Accept: application/vnd.github+json" \
+    -H "Authorization: Bearer $auth_token" \
+    -H "X-GitHub-Api-Version: 2022-11-28" \
+    "${rest_url}/user") || { rm -f "$hdr_file"; exit 1; }
+  http_code="${body##*$'\n'}"
+  body="${body%$'\n'*}"
+  scopes=$(awk -F': ' 'tolower($1)=="x-oauth-scopes"{gsub(/\r/,"",$2); print $2}' "$hdr_file")
+  rm -f "$hdr_file"
+
+  local ok=false
+  if [ "$http_code" -eq 200 ]; then
+    ok=true
+    login=$(printf '%s' "$body" | jq -r '.login // empty')
+  fi
+
+  if [ -n "$JSON" ]; then
+    jq -n \
+      --arg host "$HOSTNAME" --arg source "$token_source" \
+      --arg login "${login:-}" --arg scopes "$scopes" \
+      --arg token "$auth_token" --arg err "HTTP $http_code" \
+      --argjson ok "$ok" --argjson show_token "$SHOW_TOKEN" '
+      { hosts: { ($host): [
+        (if $ok then
+          { state: "success", active: true, host: $host, login: $login, tokenSource: $source, gitProtocol: "https" }
+          + (if $scopes != "" then {scopes: $scopes} else {} end)
+          + (if $show_token then {token: $token} else {} end)
+        else
+          { state: "error", active: true, host: $host, tokenSource: $source, error: $err }
+        end)
+      ] } }'
+    return
+  fi
+
+  printf '%s\n' "$HOSTNAME"
+  if [ "$ok" = false ]; then
+    printf '  X Failed to log in to %s using token (%s)\n' "$HOSTNAME" "$token_source"
+    printf '  - The token in %s is invalid (HTTP %s)\n' "$token_source" "$http_code"
+    exit 1
+  fi
+
+  local display_token="$auth_token"
+  if [ "$SHOW_TOKEN" != true ]; then
+    local prefix="${auth_token:0:4}"
+    case "$auth_token" in
+      github_pat_*) prefix="${auth_token#github_pat_}"; prefix="github_pat_${prefix%%_*}_" ;;
+    esac
+    display_token="${prefix}$(printf '%*s' $(( ${#auth_token} - ${#prefix} )) '' | tr ' ' '*')"
+  fi
+  printf '  ✓ Logged in to %s account %s (%s)\n' "$HOSTNAME" "$login" "$token_source"
+  printf '  - Active account: true\n'
+  printf '  - Git operations protocol: https\n'
+  printf '  - Token: %s\n' "$display_token"
+  if [ -n "$scopes" ]; then
+    printf "  - Token scopes: '%s'\n" "$scopes"
+  fi
+}
+
+auth_token() {
+  _resolve_token
+  if [ -z "$auth_token" ]; then
+    printf 'no oauth token found for %s\n' "$HOSTNAME" >&2
+    exit 1
+  fi
+  printf '%s\n' "$auth_token"
 }
 
 ## issue
@@ -434,7 +576,7 @@ pr_list() {
     _gql_build "$JSON"
     fields="$gql"
   else
-    fields='number title headRefName isCrossRepository headRepositoryOwner { login } state createdAt'
+    fields='number title headRefName isCrossRepository headRepositoryOwner { login } state isDraft createdAt'
   fi
 
   [ -n "$APP" ]      && { has_filter=true; search_q="$search_q author:app/$APP"; }
@@ -481,7 +623,7 @@ pr_list() {
     _gh_graphql "query { $gql_q }" | jq -r '
       '"$nodes_path"'[] |
         (if .isCrossRepository then "\(.headRepositoryOwner.login):\(.headRefName)" else .headRefName end) as $branch |
-        "\(.number)\t\(.title)\t\($branch)\t\(.state)\t\(.createdAt)"' \
+        "\(.number)\t\(.title)\t\($branch)\t\(if .state == "OPEN" and .isDraft then "DRAFT" else .state end)\t\(.createdAt)"' \
       | _table "ID\tTITLE\tBRANCH\tSTATE\tCREATED"
   fi
 }
@@ -536,7 +678,7 @@ pr_status() {
            elif .reviewDecision == "REVIEW_REQUIRED" then "- Review required" else null end),
           (if ($show_conflict | not) then null
            elif .mergeable == "MERGEABLE" then "✓ No merge conflicts"
-           elif .mergeable == "CONFLICTING" then "× Has merge conflicts"
+           elif .mergeable == "CONFLICTING" then "× Merge conflicts"
            elif .mergeable == "UNKNOWN" then "- Checking merge conflicts" else null end)
         ] | map(select(. != null))) as $parts |
         "  #\(.number)  \(.title) [\(.headRefName)]" +
@@ -605,6 +747,36 @@ auto-merge:\t\(if .autoMergeRequest then "enabled" else "disabled" end)
 }
 
 # helpers
+## api
+_api_base() {
+  case "$1" in
+    github.com)
+      rest_url="https://api.github.com"
+      graphql_url="https://api.github.com/graphql"
+      ;;
+    *)
+      rest_url="https://$1/api/v3"
+      graphql_url="https://$1/api/graphql"
+      ;;
+  esac
+}
+
+## auth
+_resolve_token() {
+  auth_token=""
+  token_source=""
+  if [ -n "${GH_TOKEN:-}" ]; then
+    auth_token="$GH_TOKEN"
+    token_source="GH_TOKEN"
+  elif [ -n "${GITHUB_TOKEN:-}" ]; then
+    auth_token="$GITHUB_TOKEN"
+    token_source="GITHUB_TOKEN"
+  elif [ -f "$auth_file" ]; then
+    auth_token=$(cat "$auth_file")
+    token_source="$auth_file"
+  fi
+}
+
 ## repo
 _resolve_repo() {
   [ -n "$REPO" ] && [ "$REPO" != "current repo" ] && return
@@ -649,13 +821,15 @@ _resolve_pr() {
 
 ## graphql
 _gh_graphql() {
-  [ -f "$auth_file" ] && auth_token=$(cat "$auth_file")
+  _resolve_token
+  local graphql_url
+  _api_base "${GH_HOST:-github.com}"
   body=$(jq -n --arg q "$1" '{query: $q}')
   result=$(curl -sL \
     -H "Authorization: Bearer $auth_token" \
     -H "Content-Type: application/json" \
     -d "$body" \
-    https://api.github.com/graphql)
+    "$graphql_url")
   if printf "%s" "$result" | jq -e 'has("errors")' > /dev/null 2>&1; then
     printf "%s" "$result" | jq -r '.errors[].message' >&2
     exit 1
@@ -773,6 +947,7 @@ proj_comments='comments: (
 )'
 
 ## json
+json_auth_status_fields="hosts"
 json_issue_fields="assignees author body comments createdAt labels milestone number state stateReason title updatedAt url"
 json_pr_fields="additions assignees author body comments createdAt deletions labels mergeable number reviewDecision state statusCheckRollup title updatedAt url"
 json_pr_checks_fields="bucket completedAt description event link name startedAt state workflow"
