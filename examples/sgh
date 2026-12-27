@@ -335,7 +335,9 @@ auth_status() {
   printf '  - Active account: true\n'
   printf '  - Git operations protocol: https\n'
   printf '  - Token: %s\n' "$display_token"
-  [ -n "$scopes" ] && printf "  - Token scopes: '%s'\n" "$scopes"
+  if [ -n "$scopes" ]; then
+    printf "  - Token scopes: '%s'\n" "$scopes"
+  fi
 }
 
 auth_token() {
