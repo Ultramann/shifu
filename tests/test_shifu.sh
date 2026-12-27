@@ -1443,7 +1443,7 @@ shifu_test_list_optd_func() {
   echo "$result"
 }
 
-test_shifu_run_optd_list() {
+test_shifu_run_repeatable_option() {
   run_test() {
     shifu_test_params cmd @cmd_args expected -- "$@"
     actual=$(shifu_run $cmd $cmd_args 2>&1)
@@ -1466,15 +1466,29 @@ test_shifu_run_optd_list() {
   -- optr_short_eq    shifu_test_list_optr_cmd            "-i=one"              "one,"
 }
 
-test_shifu_run_optr_list_edge_cases() {
+test_shifu_run_optr_list_empty_value() {
   actual=$(shifu_run shifu_test_list_optr_cmd --item "" 2>&1)
-  shifu_assert_zero empty_val_exit $?
-  shifu_assert_strings_equal empty_val_output "," "$actual"
+  shifu_assert_zero exit_code $?
+  shifu_assert_strings_equal output "," "$actual"
+}
 
+test_shifu_run_optr_list_stale_env() {
   actual=$(ITEM_LIST="stale#=|=#'" shifu_run shifu_test_list_optr_cmd 2>&1)
-  shifu_assert_non_zero stale_env_exit $?
-  shifu_assert_string_contains stale_env_err "$actual" \
+  shifu_assert_non_zero exit_code $?
+  shifu_assert_string_contains error_message "$actual" \
     "Required option, -i/--item, is not set for the list-optr command"
+}
+
+shifu_test_list_optr_bad_var_cmd() {
+  shifu_cmd_name list-optr-bad-var
+  shifu_cmd_func no_op
+  shifu_cmd_optr -i --item -- 1BAD... "bad var name"
+}
+
+test_shifu_run_optr_list_bad_var() {
+  actual=$(shifu_run shifu_test_list_optr_bad_var_cmd -i one 2>&1)
+  shifu_assert_non_zero exit_code $?
+  shifu_assert_strings_equal error_message "Invalid variable name: 1BAD" "$actual"
 }
 
 shifu_test_defer_list_cmd() {
@@ -1489,6 +1503,20 @@ shifu_test_eager_list_cmd() {
   shifu_cmd_subs shifu_test_scoped_list_leaf_cmd
 
   shifu_cmd_optd :eager: -l --list -- PARENT_LIST... "" "an eager repeatable option"
+}
+
+shifu_test_defer_optr_list_cmd() {
+  shifu_cmd_name defer-optr-list
+  shifu_cmd_subs shifu_test_scoped_list_leaf_cmd
+
+  shifu_cmd_optr :defer: -l --list -- PARENT_LIST... "a deferred required repeatable option"
+}
+
+shifu_test_eager_optr_list_cmd() {
+  shifu_cmd_name eager-optr-list
+  shifu_cmd_subs shifu_test_scoped_list_leaf_cmd
+
+  shifu_cmd_optr :eager: -l --list -- PARENT_LIST... "an eager required repeatable option"
 }
 
 shifu_test_scoped_list_leaf_cmd() {
@@ -1512,19 +1540,31 @@ test_shifu_run_scoped_repeatable_option() {
     shifu_assert_strings_equal output "$expected" "$actual"
   }
   shifu_parameterize_test run_test \
-  -- defer_space  shifu_test_defer_list_cmd  "leaf -l one -l two"  "one,two," \
-  -- defer_attch  shifu_test_defer_list_cmd  "leaf -lone -ltwo"    "one,two," \
-  -- defer_eq     shifu_test_defer_list_cmd  "leaf -l=one -l=two"  "one,two," \
-  -- eager_space  shifu_test_eager_list_cmd  "-l one -l two leaf"  "one,two," \
-  -- eager_attch  shifu_test_eager_list_cmd  "-lone -ltwo leaf"    "one,two," \
-  -- eager_eq     shifu_test_eager_list_cmd  "-l=one -l=two leaf"  "one,two,"
+  -- defer_space       shifu_test_defer_list_cmd       "leaf -l one -l two"  "one,two," \
+  -- defer_attch       shifu_test_defer_list_cmd       "leaf -lone -ltwo"    "one,two," \
+  -- defer_eq          shifu_test_defer_list_cmd       "leaf -l=one -l=two"  "one,two," \
+  -- eager_space       shifu_test_eager_list_cmd       "-l one -l two leaf"  "one,two," \
+  -- eager_attch       shifu_test_eager_list_cmd       "-lone -ltwo leaf"    "one,two," \
+  -- eager_eq          shifu_test_eager_list_cmd       "-l=one -l=two leaf"  "one,two," \
+  -- optr_defer_space  shifu_test_defer_optr_list_cmd  "leaf -l one -l two"  "one,two," \
+  -- optr_defer_attch  shifu_test_defer_optr_list_cmd  "leaf -lone -ltwo"    "one,two," \
+  -- optr_defer_eq     shifu_test_defer_optr_list_cmd  "leaf -l=one -l=two"  "one,two," \
+  -- optr_eager_space  shifu_test_eager_optr_list_cmd  "-l one -l two leaf"  "one,two," \
+  -- optr_eager_attch  shifu_test_eager_optr_list_cmd  "-lone -ltwo leaf"    "one,two," \
+  -- optr_eager_eq     shifu_test_eager_optr_list_cmd  "-l=one -l=two leaf"  "one,two,"
 }
 
 test_shifu_run_optr_list_required_errors() {
-  actual=$(shifu_run shifu_test_list_optr_cmd 2>&1)
-  shifu_assert_non_zero exit_code $?
-  shifu_assert_string_contains error_message "$actual" \
-    "Required option, -i/--item, is not set for the list-optr command"
+  run_test() {
+    shifu_test_params cmd @cmd_args expected_error -- "$@"
+    actual=$(shifu_run $cmd $cmd_args 2>&1)
+    shifu_assert_non_zero exit_code $?
+    shifu_assert_string_contains error_message "$actual" "$expected_error"
+  }
+  shifu_parameterize_test run_test \
+  -- leaf_missing   shifu_test_list_optr_cmd        ""     "Required option, -i/--item, is not set for the list-optr command" \
+  -- defer_missing  shifu_test_defer_optr_list_cmd  "leaf" "Required option, -l/--list, is not set for the leaf command" \
+  -- eager_missing  shifu_test_eager_optr_list_cmd  "leaf" "Required option, -l/--list, is not set for the eager-optr-list command"
 }
 
 shifu_test_bundle_cmd() {
@@ -1745,10 +1785,22 @@ shifu_test_env_list_cmd() {
   shifu_cmd_optd -l --list =TEST_LIST -- LIST... "" "list plus env"
 }
 
+shifu_test_env_optr_list_cmd() {
+  shifu_cmd_name env-optr-list
+  shifu_cmd_func no_op
+  shifu_cmd_optr -l --list =TEST_LIST -- LIST... "required list plus env"
+}
+
 test_shifu_env_list_combo_errors() {
-  actual=$(shifu_run shifu_test_env_list_cmd 2>&1)
-  shifu_assert_non_zero exit_code $?
-  shifu_assert_strings_equal error "Cannot combine repeatable (...) with env-var fallback: LIST" "$actual"
+  run_test() {
+    shifu_test_params cmd -- "$@"
+    actual=$(shifu_run $cmd 2>&1)
+    shifu_assert_non_zero exit_code $?
+    shifu_assert_strings_equal error "Cannot combine repeatable (...) with env-var fallback: LIST" "$actual"
+  }
+  shifu_parameterize_test run_test \
+  -- optd shifu_test_env_list_cmd \
+  -- optr shifu_test_env_optr_list_cmd
 }
 
 shifu_test_env_chain_cmd() {
