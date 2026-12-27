@@ -9,6 +9,7 @@ The format is based on [keep a changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 * Options may now appear after remaining arguments (`shifu_cmd_args`), continuing to parse until only remaining arguments or the end-of-options delimiter (`--`) are left ([#75])
+* Repeatable required options: `shifu_cmd_optr` now supports `VAR...`, just like `shifu_cmd_optd`; each occurrence is collected into a list iterated with `shifu_itr_list`, at least one value is required, and combining `...` with `=ENV_VAR` is rejected
 
 ### Changed
 
