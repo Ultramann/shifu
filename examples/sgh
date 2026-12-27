@@ -33,7 +33,7 @@ api_cmd() {
 ## auth
 auth_cmd() {
   cmd_name auth
-  cmd_subs auth_login_cmd auth_logout_cmd
+  cmd_subs auth_login_cmd auth_logout_cmd auth_token_cmd
   cmd_help "Authenticate sgh with GitHub"
 }
 
@@ -52,6 +52,14 @@ auth_logout_cmd() {
   cmd_help "Log out of a GitHub account"
 
   cmd_optd --hostname =GH_HOST -- HOSTNAME github.com "The hostname of the GitHub instance to log out of"
+}
+
+auth_token_cmd() {
+  cmd_name token
+  cmd_func auth_token
+  cmd_help "Print the authentication token sgh uses for a hostname"
+
+  cmd_optd --hostname =GH_HOST -- HOSTNAME github.com "The hostname of the GitHub instance authenticated with"
 }
 
 ## issue
@@ -244,6 +252,15 @@ auth_logout() {
   fi
   rm "$auth_file"
   printf 'Logged out of %s\n' "$HOSTNAME" >&2
+}
+
+auth_token() {
+  _resolve_token
+  if [ -z "$auth_token" ]; then
+    printf 'no oauth token found for %s\n' "$HOSTNAME" >&2
+    exit 1
+  fi
+  printf '%s\n' "$auth_token"
 }
 
 ## issue
