@@ -1961,6 +1961,57 @@ shifu_test_validate_missing_func_cmd() {
   shifu_cmd_func shifu_test_validate_nope_func
 }
 
+shifu_test_validate_bad_flag_cmd() {
+  shifu_cmd_name bad-flag
+  shifu_cmd_func no_op
+  shifu_cmd_optd foo -- FOO default "bad flag"
+}
+
+shifu_test_validate_bad_env_cmd() {
+  shifu_cmd_name bad-env
+  shifu_cmd_func no_op
+  shifu_cmd_optd -f =1BAD -- FOO default "bad env"
+}
+
+shifu_test_validate_bad_var_cmd() {
+  shifu_cmd_name bad-var
+  shifu_cmd_func no_op
+  shifu_cmd_optd -f -- 1BAD default "bad var"
+}
+
+shifu_test_validate_nonleaf_no_scope_cmd() {
+  shifu_cmd_name no-scope
+  shifu_cmd_subs shifu_test_leaf_one_cmd
+  shifu_cmd_optd -f -- FOO default "missing scope"
+}
+
+shifu_test_validate_nonleaf_pos_cmd() {
+  shifu_cmd_name nonleaf-pos
+  shifu_cmd_subs shifu_test_leaf_one_cmd
+  shifu_cmd_argr ARG "positional on non-leaf"
+}
+
+shifu_test_validate_bad_arg_order_cmd() {
+  shifu_cmd_name bad-order
+  shifu_cmd_func no_op
+  shifu_cmd_argr ARG "positional"
+  shifu_cmd_optd -f -- FOO default "option after positional"
+}
+
+shifu_test_validate_list_env_cmd() {
+  shifu_cmd_name list-env
+  shifu_cmd_func no_op
+  shifu_cmd_optd -f =MY_ENV -- FOO... "" "list with env"
+}
+
+shifu_test_validate_duplicate_comp_cmd() {
+  shifu_cmd_name duplicate-comp
+  shifu_cmd_func no_op
+  shifu_cmd_optd -f -- FOO default "duplicate comp"
+  shifu_cmd_cpte a b
+  shifu_cmd_cpte c d
+}
+
 test_shifu_validate_good() {
   run_test() {
     shifu_test_params cmd -- "$@"
@@ -1996,7 +2047,23 @@ test_shifu_validate_bad() {
   -- undefined_subcmd shifu_test_validate_missing_sub_cmd \
        "Command shifu_test_validate_missing_sub_cmd references undefined subcommand: shifu_test_validate_nope_cmd" \
   -- undefined_func shifu_test_validate_missing_func_cmd \
-       "Command shifu_test_validate_missing_func_cmd references undefined function: shifu_test_validate_nope_func"
+       "Command shifu_test_validate_missing_func_cmd references undefined function: shifu_test_validate_nope_func" \
+  -- bad_flag shifu_test_validate_bad_flag_cmd \
+       "Option flags must start with - or --, got: foo" \
+  -- bad_env shifu_test_validate_bad_env_cmd \
+       "Invalid environment variable name: =1BAD" \
+  -- bad_var shifu_test_validate_bad_var_cmd \
+       "Invalid variable name: 1BAD" \
+  -- nonleaf_no_scope shifu_test_validate_nonleaf_no_scope_cmd \
+       "Mode :eager: or :defer: required in non-leaf commands" \
+  -- nonleaf_pos shifu_test_validate_nonleaf_pos_cmd \
+       "Positional arguments can only be used in leaf commands" \
+  -- bad_arg_order shifu_test_validate_bad_arg_order_cmd \
+       "No options after positional/remaining arguments: FOO" \
+  -- list_env shifu_test_validate_list_env_cmd \
+       "Cannot combine repeatable (...) with env-var fallback: FOO" \
+  -- duplicate_comp shifu_test_validate_duplicate_comp_cmd \
+       "Can only add one completion per argument"
 }
 
 test_shifu_validate_error_goes_to_stderr() {
