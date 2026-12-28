@@ -2019,6 +2019,11 @@ shifu_test_validate_missing_cptf_cmd() {
   shifu_cmd_cptf shifu_test_validate_nope_cptf
 }
 
+shifu_test_validate_space_name_cmd() {
+  shifu_cmd_name bad name
+  shifu_cmd_func no_op
+}
+
 test_shifu_validate_good() {
   run_test() {
     shifu_test_params cmd -- "$@"
@@ -2072,7 +2077,9 @@ test_shifu_validate_bad() {
   -- duplicate_comp shifu_test_validate_duplicate_comp_cmd \
        "Can only add one completion per argument" \
   -- undefined_cptf shifu_test_validate_missing_cptf_cmd \
-       "Command shifu_test_validate_missing_cptf_cmd references undefined completion function: shifu_test_validate_nope_cptf"
+       "Command shifu_test_validate_missing_cptf_cmd references undefined completion function: shifu_test_validate_nope_cptf" \
+  -- space_in_name shifu_test_validate_space_name_cmd \
+       'Command shifu_test_validate_space_name_cmd has spaces in shifu_cmd_name: "bad name"'
 }
 
 test_shifu_validate_error_goes_to_stderr() {
