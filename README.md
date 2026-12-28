@@ -31,7 +31,7 @@ Shell scripts are great for gluing terminal programs together. But adding subcom
 Since shifu is just a single POSIX-compatible script, all you need to do is get a copy of it and either put it in a location on your `PATH` or in the same directory as your CLI script.
 
 ```sh
-curl -O https://raw.githubusercontent.com/Ultramann/shifu/main/shifu
+curl -fsSLO https://github.com/Ultramann/shifu/releases/latest/download/shifu
 ```
 
 ## Quickstart
