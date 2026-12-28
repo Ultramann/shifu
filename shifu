@@ -115,6 +115,7 @@ shifu_run() {
     *) case "$2" in
         --tab-completion) _shifu_generate_tab_completion "$@" ;;
         --shifu-complete) _shifu_complete "$@" ;;
+        --shifu-validate) _shifu_validate "$1" ;;
         *) _shifu_run "$@" ;;
        esac ;;
   esac
@@ -1461,6 +1462,27 @@ _shifu_error_if_invalid_arg_order() {
 
 _shifu_error() {
   printf '%s\n' "$1"
+  exit 1
+}
+
+_shifu_validate() {
+  shifu_mode=$shifu_mode_cmds_run
+  _shifu_validate_cmd "$1"
+  exit 0
+}
+
+_shifu_validate_cmd() {
+  _shifu_clear_cmd_vars
+  _shifu_invoke_cmd "$1"
+  [ -z "$shifu_cmd_name" ] && _shifu_validate_error "Command $1 is missing cmd_name"
+  [ "${shifu_cmd_subs:+1}" = "${shifu_cmd_func:+1}" ] && _shifu_validate_error "Command $1 ($shifu_cmd_name) must set exactly one of cmd_subs or cmd_func"
+  [ -z "$shifu_cmd_subs" ] && return 0
+  _shifu_set_for_looping _shifu_val_subs shifu_cmd_subs
+  for _shifu_val_sub in $_shifu_val_subs; do _shifu_validate_cmd "$_shifu_val_sub"; done
+}
+
+_shifu_validate_error() {
+  printf '%s\n' "$1" >&2
   exit 1
 }
 
