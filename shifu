@@ -1453,6 +1453,40 @@ _shifu_list_append() {
   eval "$1=\"\${$1:-}\${$1:+ }$2\""
 }
 
+# validation
+
+_shifu_validate() {
+  shifu_mode=$shifu_mode_cmds_run
+  _shifu_validate_cmd "$1"
+  exit 0
+}
+
+_shifu_validate_cmd() {
+  command -v "$1" >/dev/null 2>&1 || _shifu_validate_error "Command $1 is undefined"
+  _shifu_clear_cmd_vars
+  _shifu_invoke_cmd "$1"
+  [ -z "$shifu_cmd_name" ] && _shifu_validate_error "Command $1 is missing shifu_cmd_name"
+  [ "${shifu_cmd_subs:+1}" = "${shifu_cmd_func:+1}" ] && _shifu_validate_error "Command $1 must set exactly one of shifu_cmd_subs or shifu_cmd_func"
+  [ -n "$shifu_cmd_func" ] && {
+    command -v "$shifu_cmd_func" >/dev/null 2>&1 || _shifu_validate_error "Command $1 references undefined function: $shifu_cmd_func"
+    return 0
+  }
+  _shifu_set_for_looping _shifu_validate_subs shifu_cmd_subs
+  _shifu_validate_names=""
+  for _shifu_validate_sub in $_shifu_validate_subs; do
+    command -v "$_shifu_validate_sub" >/dev/null 2>&1 || _shifu_validate_error "Command $1 references undefined subcommand: $_shifu_validate_sub"
+    _shifu_clear_cmd_vars
+    _shifu_invoke_cmd "$_shifu_validate_sub"
+    if [ -n "$shifu_cmd_name" ]; then
+      case " $_shifu_validate_names " in
+        *" $shifu_cmd_name "*) _shifu_validate_error "Command $1 has duplicate subcommand name: $shifu_cmd_name" ;;
+      esac
+      _shifu_validate_names="$_shifu_validate_names $shifu_cmd_name"
+    fi
+  done
+  for _shifu_validate_sub in $_shifu_validate_subs; do _shifu_validate_cmd "$_shifu_validate_sub"; done
+}
+
 # error and debug helpers
 
 _shifu_error_if_invalid_arg_order() {
@@ -1463,22 +1497,6 @@ _shifu_error_if_invalid_arg_order() {
 _shifu_error() {
   printf '%s\n' "$1"
   exit 1
-}
-
-_shifu_validate() {
-  shifu_mode=$shifu_mode_cmds_run
-  _shifu_validate_cmd "$1"
-  exit 0
-}
-
-_shifu_validate_cmd() {
-  _shifu_clear_cmd_vars
-  _shifu_invoke_cmd "$1"
-  [ -z "$shifu_cmd_name" ] && _shifu_validate_error "Command $1 is missing shifu_cmd_name"
-  [ "${shifu_cmd_subs:+1}" = "${shifu_cmd_func:+1}" ] && _shifu_validate_error "Command $1 must set exactly one of shifu_cmd_subs or shifu_cmd_func"
-  [ -z "$shifu_cmd_subs" ] && return 0
-  _shifu_set_for_looping _shifu_val_subs shifu_cmd_subs
-  for _shifu_val_sub in $_shifu_val_subs; do _shifu_validate_cmd "$_shifu_val_sub"; done
 }
 
 _shifu_validate_error() {

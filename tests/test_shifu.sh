@@ -1936,6 +1936,31 @@ shifu_test_validate_parent_with_bad_sub_cmd() {
   shifu_cmd_subs shifu_test_leaf_one_cmd shifu_test_validate_missing_name_cmd
 }
 
+shifu_test_validate_dup_sub_a_cmd() {
+  shifu_cmd_name dup
+  shifu_cmd_func no_op
+}
+
+shifu_test_validate_dup_sub_b_cmd() {
+  shifu_cmd_name dup
+  shifu_cmd_func no_op
+}
+
+shifu_test_validate_dup_subs_cmd() {
+  shifu_cmd_name dup-parent
+  shifu_cmd_subs shifu_test_validate_dup_sub_a_cmd shifu_test_validate_dup_sub_b_cmd
+}
+
+shifu_test_validate_missing_sub_cmd() {
+  shifu_cmd_name missing-sub
+  shifu_cmd_subs shifu_test_validate_nope_cmd
+}
+
+shifu_test_validate_missing_func_cmd() {
+  shifu_cmd_name missing-func
+  shifu_cmd_func shifu_test_validate_nope_func
+}
+
 test_shifu_validate_good() {
   run_test() {
     shifu_test_params cmd -- "$@"
@@ -1963,7 +1988,15 @@ test_shifu_validate_bad() {
   -- both_subs_and_func shifu_test_validate_both_targets_cmd \
        "Command shifu_test_validate_both_targets_cmd must set exactly one of shifu_cmd_subs or shifu_cmd_func" \
   -- bad_subcmd shifu_test_validate_parent_with_bad_sub_cmd \
-       "Command shifu_test_validate_missing_name_cmd is missing shifu_cmd_name"
+       "Command shifu_test_validate_missing_name_cmd is missing shifu_cmd_name" \
+  -- duplicate_subcmd shifu_test_validate_dup_subs_cmd \
+       "Command shifu_test_validate_dup_subs_cmd has duplicate subcommand name: dup" \
+  -- undefined_root shifu_test_validate_nope_cmd \
+       "Command shifu_test_validate_nope_cmd is undefined" \
+  -- undefined_subcmd shifu_test_validate_missing_sub_cmd \
+       "Command shifu_test_validate_missing_sub_cmd references undefined subcommand: shifu_test_validate_nope_cmd" \
+  -- undefined_func shifu_test_validate_missing_func_cmd \
+       "Command shifu_test_validate_missing_func_cmd references undefined function: shifu_test_validate_nope_func"
 }
 
 test_shifu_validate_error_goes_to_stderr() {
