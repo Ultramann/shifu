@@ -174,14 +174,12 @@ shifu_cmd_optr() {
 }
 
 shifu_cmd_argr() {
-  _shifu_cmd_require_leaf
-  [ ${shifu_mode:-0} -eq $shifu_mode_validate ] && { [ $shifu_parse_stage -lt 1 ] && shifu_parse_stage=1; return; }
+  [ ${shifu_mode:-0} -eq $shifu_mode_validate ] && { _shifu_validate_argr "$@"; return; }
   _shifu_cmd_argr "$@"
 }
 
 shifu_cmd_args() {
-  _shifu_cmd_require_leaf
-  [ ${shifu_mode:-0} -eq $shifu_mode_validate ] && { shifu_parse_stage=2; return; }
+  [ ${shifu_mode:-0} -eq $shifu_mode_validate ] && { _shifu_validate_args "$@"; return; }
   _shifu_cmd_args "$@"
 }
 
@@ -755,11 +753,7 @@ _shifu_cmd_optr() {
 _shifu_cmd_argr() {
   case ${shifu_mode:-0} in
     $shifu_mode_help_run)
-      if [ $shifu_help_stage -lt 1 ]; then
-        shifu_help_stage=1
-      elif [ $shifu_help_stage -gt 1 ]; then
-        _shifu_error "No arguments after remaining are declared: $1"
-      fi
+      [ $shifu_help_stage -lt 1 ] && shifu_help_stage=1
       shifu_help_usage="${shifu_help_usage:-} $1"
       shifu_help_arguments="${shifu_help_arguments:-}\n  $1\n    $2"
       ;;
@@ -768,8 +762,6 @@ _shifu_cmd_argr() {
         shifu_parse_stage=1
         _shifu_case_arm_invalid
         _shifu_case_positional_open
-      elif [ $shifu_parse_stage -gt 1 ]; then
-        _shifu_error "No arguments after remaining are declared: $1"
       fi
       _shifu_var_default "$1" ""
       _shifu_var_require_pos "$1"
@@ -780,8 +772,6 @@ _shifu_cmd_argr() {
       if [ $shifu_parse_stage -eq 0 ]; then
         shifu_parse_stage=1
         _shifu_add_comp_eq_patterns
-      elif [ $shifu_parse_stage -gt 1 ]; then
-        _shifu_error "No arguments after remaining are declared: $1"
       fi
       eval "shifu_comp_pos_fragment_$shifu_pos_count=''"
       shifu_pos_count=$((shifu_pos_count + 1))
@@ -797,14 +787,12 @@ _shifu_cmd_args() {
       shifu_help_arguments="${shifu_help_arguments:-}\n  REMAINING\n    $1"
       ;;
     $shifu_mode_args_run)
-      [ $shifu_parse_stage -gt 1 ] && _shifu_error "Can only declare remaining arguments once: $1"
       [ $shifu_parse_stage -eq 0 ] && _shifu_case_arm_invalid
       shifu_parse_stage=2
       shifu_remaining_declared=true
       ;;
     $shifu_mode_args_comp)
       _shifu_opt_comp_preamble
-      [ $shifu_parse_stage -eq 2 ] && _shifu_error "Can only declare remaining arguments once: $1"
       [ $shifu_parse_stage -eq 0 ] && _shifu_add_comp_eq_patterns
       shifu_parse_stage=2
       ;;
@@ -823,10 +811,6 @@ _shifu_cmd_get_arg_scope() {
     return 1
   fi
   return 0
-}
-
-_shifu_cmd_require_leaf() {
-  [ -n "${shifu_cmd_func:-}" ] || _shifu_error "Positional arguments can only be used in leaf commands"
 }
 
 _shifu_generate_tab_completion() {
@@ -1422,7 +1406,7 @@ _shifu_validate_cmd() {
   _shifu_invoke_cmd "$1"
   [ -z "$shifu_cmd_name" ] && _shifu_error "Command $1 is missing shifu_cmd_name"
   [ "${shifu_cmd_subs:+1}" = "${shifu_cmd_func:+1}" ] && _shifu_error "Command $1 must set exactly one of shifu_cmd_subs or shifu_cmd_func"
-  _shifu_validate_args "$1"
+  _shifu_validate_cmd_args "$1"
   [ -n "$shifu_cmd_func" ] && {
     command -v "$shifu_cmd_func" >/dev/null 2>&1 || _shifu_error "Command $1 references undefined function: $shifu_cmd_func"
     return 0
@@ -1443,7 +1427,7 @@ _shifu_validate_cmd() {
   for _shifu_validate_sub in $_shifu_validate_subs; do _shifu_validate_cmd "$_shifu_validate_sub"; done
 }
 
-_shifu_validate_args() {
+_shifu_validate_cmd_args() {
   shifu_cmd="$1"
   shifu_mode=$shifu_mode_validate
   shifu_parse_stage=0
@@ -1489,6 +1473,19 @@ _shifu_validate_opt() {
     _shifu_validate_var="$shifu_list_var"
   fi
   _shifu_validate_var_name "$_shifu_validate_var"
+}
+
+_shifu_validate_argr() {
+  [ -n "${shifu_cmd_func:-}" ] || _shifu_error "Positional arguments can only be used in leaf commands"
+  [ $shifu_parse_stage -gt 1 ] && _shifu_error "No arguments after remaining are declared: $1"
+  shifu_parse_stage=1
+  _shifu_validate_var_name "$1"
+}
+
+_shifu_validate_args() {
+  [ -n "${shifu_cmd_func:-}" ] || _shifu_error "Positional arguments can only be used in leaf commands"
+  [ $shifu_parse_stage -gt 1 ] && _shifu_error "Can only declare remaining arguments once: $1"
+  shifu_parse_stage=2
 }
 
 _shifu_validate_flag() {

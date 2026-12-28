@@ -709,7 +709,7 @@ shifu_test_bad_positional_defer_arg_cmd() {
 
 test_shifu_run_bad_positional_defer_arg_cmd() {
   expected="Positional arguments can only be used in leaf commands"
-  actual=$(shifu_run shifu_test_bad_positional_defer_arg_cmd does not matter 2>&1)
+  actual=$(shifu_run shifu_test_bad_positional_defer_arg_cmd --shifu-validate 2>&1)
   shifu_assert_non_zero exit_code $?
   shifu_assert_strings_equal error_message "$expected" "$actual"
 }
@@ -723,7 +723,7 @@ shifu_test_bad_positional_eager_arg_cmd() {
 
 test_shifu_run_bad_positional_eager_arg_cmd() {
   expected="Positional arguments can only be used in leaf commands"
-  actual=$(shifu_run shifu_test_bad_positional_eager_arg_cmd does not matter 2>&1)
+  actual=$(shifu_run shifu_test_bad_positional_eager_arg_cmd --shifu-validate 2>&1)
   shifu_assert_non_zero exit_code $?
   shifu_assert_strings_equal error_message "$expected" "$actual"
 }
