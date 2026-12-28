@@ -751,7 +751,7 @@ shifu_test_bad_flag_format_cmd() {
 
 test_shifu_run_bad_flag_format() {
   expected="Option flags must start with - or --, got: oops"
-  actual=$(shifu_run shifu_test_bad_flag_format_cmd 2>&1)
+  actual=$(shifu_run shifu_test_bad_flag_format_cmd --shifu-validate 2>&1)
   shifu_assert_non_zero exit_code $?
   shifu_assert_strings_equal error_message "$expected" "$actual"
 }
@@ -1700,7 +1700,7 @@ shifu_test_env_no_flag_cmd() {
 }
 
 test_shifu_env_no_flag_errors() {
-  actual=$(shifu_run shifu_test_env_no_flag_cmd 2>&1)
+  actual=$(shifu_run shifu_test_env_no_flag_cmd --shifu-validate 2>&1)
   shifu_assert_non_zero exit_code $?
   shifu_assert_strings_equal error "Option requires at least one flag" "$actual"
 }
@@ -1877,7 +1877,7 @@ shifu_test_env_bad_name_cmd() {
 }
 
 test_shifu_env_invalid_name_errors() {
-  actual=$(shifu_run shifu_test_env_bad_name_cmd 2>&1)
+  actual=$(shifu_run shifu_test_env_bad_name_cmd --shifu-validate 2>&1)
   shifu_assert_non_zero exit_code $?
   shifu_assert_string_contains error "$actual" "Invalid environment variable name: =1BAD"
 }

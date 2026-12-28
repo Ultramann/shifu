@@ -437,12 +437,8 @@ _shifu_opt_build() {
   shifu_opt_has_flag=false
   while [ $# -gt 0 ] && [ "$1" != -- ]; do
     case "$1" in
-      "="*)
-        _shifu_validate_env_name "${1#=}"
-        shifu_opt_env="${shifu_opt_env:+$shifu_opt_env }${1#=}"
-        ;;
+      "="*) shifu_opt_env="${shifu_opt_env:+$shifu_opt_env }${1#=}" ;;
       *)
-        _shifu_validate_flag "$1"
         if [ "$shifu_opt_has_flag" = false ]; then
           eval "$shifu_build_var=\"\${$shifu_build_var:-}$shifu_build_prefix\$1\""
           shifu_opt_has_flag=true
@@ -454,9 +450,6 @@ _shifu_opt_build() {
     shifu_opt_count=$((shifu_opt_count + 1))
     shift
   done
-  if [ "$shifu_opt_has_flag" = false ]; then
-    _shifu_error "Option requires at least one flag"
-  fi
 }
 
 _shifu_add_comp_eq_patterns() {
@@ -1492,10 +1485,19 @@ _shifu_validate_args() {
 _shifu_validate_opt() {
   if [ -z "${shifu_cmd_func:-}" ]; then
     case "$1" in
-      :eager:|:defer:) ;;
+      :eager:|:defer:) shift ;;
       *) _shifu_error "Mode :eager: or :defer: required in non-leaf commands" ;;
     esac
   fi
+  shifu_validate_has_flag=false
+  while [ $# -gt 0 ] && [ "$1" != -- ]; do
+    case "$1" in
+      "="*) _shifu_validate_env_name "${1#=}" ;;
+      *)    _shifu_validate_flag "$1"; shifu_validate_has_flag=true ;;
+    esac
+    shift
+  done
+  [ "$shifu_validate_has_flag" = false ] && _shifu_error "Option requires at least one flag"
 }
 
 _shifu_validate_flag() {
