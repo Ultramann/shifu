@@ -227,28 +227,28 @@ test_shifu_run_required_args_unset() {
     shifu_assert_string_contains error_message "$actual" "$expected_error"
   }
   shifu_parameterize_test run_test \
-  -- flag        ""  "Required option, -a, is not set for the all command" \
-  -- option      "-a flag_value"  "Required option, --option-req, is not set for the all command" \
-  -- flag_option "-a flag_value --option-req option_value" \
-                   "Required option, -A/--flag-option-req, is not set for the all command" \
-  -- positional  "-a flag_value --option-req option_value --flag-option-req flag_option_value" \
-                   "Missing positional argument POSITIONAL_ARG_1"
+  -- flag         ""  "Required option, -a, is not set for the all command" \
+  -- option       "-a flag_value"  "Required option, --option-req, is not set for the all command" \
+  -- flag_option  "-a flag_value --option-req option_value" \
+                    "Required option, -A/--flag-option-req, is not set for the all command" \
+  -- positional   "-a flag_value --option-req option_value --flag-option-req flag_option_value" \
+                    "Missing positional argument POSITIONAL_ARG_1"
 }
 
 shifu_test_options_after_positionals_cmd() {
   shifu_cmd_name options-after-positionals
   shifu_cmd_func shifu_test_options_after_positionals_func
-  shifu_cmd_optd --opt -- OPTION none "value option"
-  shifu_cmd_optd -l --list -- REPEATED... "" "repeatable option"
+  shifu_cmd_optd --opt -- VAR none "value option"
+  shifu_cmd_optd -l --list -- LIST... "" "repeatable option"
   shifu_cmd_argr ARG_ONE "first positional"
   shifu_cmd_argr ARG_TWO "second positional"
   shifu_cmd_args "remaining arguments"
 }
 
 shifu_test_options_after_positionals_func() {
-  printf 'option=%s one=%s two=%s repeated=' "$OPTION" "$ARG_ONE" "$ARG_TWO"
-  while shifu_itr_list REPEATED; do
-      printf '[%s]' "$REPEATED";
+  printf 'option=%s one=%s two=%s repeated=' "$VAR" "$ARG_ONE" "$ARG_TWO"
+  while shifu_itr_list LIST; do
+      printf '[%s]' "$LIST";
   done
   printf ' remaining=%s' "$(shifu_test_format_args "$@")"
 }
@@ -304,21 +304,21 @@ test_shifu_run_options_after_positionals() {
      "option=none one=one two=two repeated= remaining=[three] [--help]"
 }
 
-shifu_test_remaining_no_pos_cmd() {
-  shifu_cmd_name remaining-no-pos
-  shifu_cmd_func shifu_test_remaining_no_pos_func
-  shifu_cmd_optd --opt -- OPTION none "value option"
+shifu_test_remaining_no_positionals_cmd() {
+  shifu_cmd_name remaining-no-positionals
+  shifu_cmd_func shifu_test_remaining_no_positionals_func
+  shifu_cmd_optd --opt -- VAR none "value option"
   shifu_cmd_args "remaining arguments"
 }
 
-shifu_test_remaining_no_pos_func() {
-  printf 'option=%s remaining=%s' "$OPTION" "$(shifu_test_format_args "$@")"
+shifu_test_remaining_no_positionals_func() {
+  printf 'option=%s remaining=%s' "$VAR" "$(shifu_test_format_args "$@")"
 }
 
 test_shifu_run_options_after_remaining_no_positionals() {
   run_test() {
     shifu_test_params @args expected -- "$@"
-    actual=$(shifu_run shifu_test_remaining_no_pos_cmd $args 2>&1)
+    actual=$(shifu_run shifu_test_remaining_no_positionals_cmd $args 2>&1)
     shifu_assert_strings_equal output "$expected" "$actual"
   }
   shifu_parameterize_test run_test \
@@ -352,7 +352,7 @@ test_shifu_run_defer_option_after_positional() {
 shifu_test_end_of_options_cmd() {
   shifu_cmd_name end-of-options
   shifu_cmd_func shifu_test_end_of_options_func
-  shifu_cmd_optd --opt -- OPTION none "value option"
+  shifu_cmd_optd --opt -- VAR none "value option"
   shifu_cmd_argr ARG_ONE "first positional"
   shifu_cmd_argr ARG_TWO "second positional"
   shifu_cmd_args "remaining arguments"
@@ -360,7 +360,7 @@ shifu_test_end_of_options_cmd() {
 
 shifu_test_end_of_options_func() {
   printf 'option=%s one=%s two=%s remaining=%s' \
-    "$OPTION" "$ARG_ONE" "$ARG_TWO" "$(shifu_test_format_args "$@")"
+    "$VAR" "$ARG_ONE" "$ARG_TWO" "$(shifu_test_format_args "$@")"
 }
 
 test_shifu_run_end_of_options() {
@@ -405,7 +405,7 @@ test_shifu_run_end_of_options() {
 shifu_test_end_of_options_no_args_cmd() {
   shifu_cmd_name end-of-options-no-args
   shifu_cmd_func no_op
-  shifu_cmd_optd --opt -- OPTION none "value option"
+  shifu_cmd_optd --opt -- VAR none "value option"
 }
 
 test_shifu_run_no_args_extra_fails() {
@@ -732,7 +732,7 @@ shifu_test_bad_missing_mode_cmd() {
   shifu_cmd_name bad-mode
   shifu_cmd_subs does not matter
 
-  shifu_cmd_optd -o --opt -- OPT default "Missing mode"
+  shifu_cmd_optd -o --opt -- VAR default "Missing mode"
 }
 
 test_shifu_run_bad_missing_mode() {
@@ -746,7 +746,7 @@ shifu_test_bad_flag_format_cmd() {
   shifu_cmd_name bad-flag
   shifu_cmd_func does_not_matter
 
-  shifu_cmd_optd oops -- OPT default "Flag without dash"
+  shifu_cmd_optd oops -- VAR default "Flag without dash"
 }
 
 test_shifu_run_bad_flag_format() {
@@ -1602,7 +1602,7 @@ test_shifu_run_bundle() {
   -- value_ends            "-abo auto one"   "true true false auto false none none none one"    3 \
   -- exact_multi           "-readonly one"   "false false false none true none none none one"   2 \
   -- delimiter             "-- -ab one"      "false false false none false none none none -ab"  2 \
-  -- after_pos             "one -ab"         "true true false none false none none none one"    2 \
+  -- after_positional      "one -ab"         "true true false none false none none none one"    2 \
   -- after_remaining       "one r1 -ab"      "true true false none false none none none one"    2 \
   -- attached              "-oauto one"      "false false false auto false none none none one"  2 \
   -- attached_tail         "-aboauto one"    "true true false auto false none none none one"    2 \
@@ -1964,13 +1964,13 @@ shifu_test_validate_missing_func_cmd() {
 shifu_test_validate_bad_flag_cmd() {
   shifu_cmd_name bad-flag
   shifu_cmd_func no_op
-  shifu_cmd_optd foo -- FOO default "bad flag"
+  shifu_cmd_optd foo -- VAR default "bad flag"
 }
 
 shifu_test_validate_bad_env_cmd() {
   shifu_cmd_name bad-env
   shifu_cmd_func no_op
-  shifu_cmd_optd -f =1BAD -- FOO default "bad env"
+  shifu_cmd_optd -f =1BAD -- VAR default "bad env"
 }
 
 shifu_test_validate_bad_var_cmd() {
@@ -1982,11 +1982,11 @@ shifu_test_validate_bad_var_cmd() {
 shifu_test_validate_nonleaf_no_scope_cmd() {
   shifu_cmd_name no-scope
   shifu_cmd_subs shifu_test_leaf_one_cmd
-  shifu_cmd_optd -f -- FOO default "missing scope"
+  shifu_cmd_optd -f -- VAR default "missing scope"
 }
 
-shifu_test_validate_nonleaf_pos_cmd() {
-  shifu_cmd_name nonleaf-pos
+shifu_test_validate_nonleaf_positional_cmd() {
+  shifu_cmd_name nonleaf-positional
   shifu_cmd_subs shifu_test_leaf_one_cmd
   shifu_cmd_argr ARG "positional on non-leaf"
 }
@@ -1995,21 +1995,28 @@ shifu_test_validate_bad_arg_order_cmd() {
   shifu_cmd_name bad-order
   shifu_cmd_func no_op
   shifu_cmd_argr ARG "positional"
-  shifu_cmd_optd -f -- FOO default "option after positional"
+  shifu_cmd_optd -f -- VAR default "option after positional"
 }
 
 shifu_test_validate_list_env_cmd() {
   shifu_cmd_name list-env
   shifu_cmd_func no_op
-  shifu_cmd_optd -f =MY_ENV -- FOO... "" "list with env"
+  shifu_cmd_optd -f =MY_ENV -- LIST... "" "list with env"
 }
 
 shifu_test_validate_duplicate_comp_cmd() {
   shifu_cmd_name duplicate-comp
   shifu_cmd_func no_op
-  shifu_cmd_optd -f -- FOO default "duplicate comp"
+  shifu_cmd_optd -f -- VAR default "duplicate comp"
   shifu_cmd_cpte a b
   shifu_cmd_cpte c d
+}
+
+shifu_test_validate_missing_cptf_cmd() {
+  shifu_cmd_name missing-cptf
+  shifu_cmd_func no_op
+  shifu_cmd_optd -f -- VAR default "missing cptf"
+  shifu_cmd_cptf shifu_test_validate_nope_cptf
 }
 
 test_shifu_validate_good() {
@@ -2056,14 +2063,16 @@ test_shifu_validate_bad() {
        "Invalid variable name: 1BAD" \
   -- nonleaf_no_scope shifu_test_validate_nonleaf_no_scope_cmd \
        "Mode :eager: or :defer: required in non-leaf commands" \
-  -- nonleaf_pos shifu_test_validate_nonleaf_pos_cmd \
+  -- nonleaf_positional shifu_test_validate_nonleaf_positional_cmd \
        "Positional arguments can only be used in leaf commands" \
   -- bad_arg_order shifu_test_validate_bad_arg_order_cmd \
-       "No options after positional/remaining arguments: FOO" \
+       "No options after positional/remaining arguments: VAR" \
   -- list_env shifu_test_validate_list_env_cmd \
-       "Cannot combine repeatable (...) with env-var fallback: FOO" \
+       "Cannot combine repeatable (...) with env-var fallback: LIST" \
   -- duplicate_comp shifu_test_validate_duplicate_comp_cmd \
-       "Can only add one completion per argument"
+       "Can only add one completion per argument" \
+  -- undefined_cptf shifu_test_validate_missing_cptf_cmd \
+       "Command shifu_test_validate_missing_cptf_cmd references undefined completion function: shifu_test_validate_nope_cptf"
 }
 
 test_shifu_validate_error_goes_to_stderr() {

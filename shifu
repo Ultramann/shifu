@@ -178,7 +178,12 @@ shifu_cmd_args() {
 
 shifu_cmd_cpte() { _shifu_comp_case_arm "shifu_add_cpts $*"; }
 
-shifu_cmd_cptf() { _shifu_comp_case_arm "$1"; }
+shifu_cmd_cptf() {
+  if [ ${shifu_mode:-0} -eq $shifu_mode_args_comp ]; then
+    command -v "$1" >/dev/null 2>&1 || _shifu_error "Command ${shifu_cmd:-} references undefined completion function: $1"
+  fi
+  _shifu_comp_case_arm "$1"
+}
 
 shifu_cmd_cptp() {
   case ${1:-} in
@@ -1486,6 +1491,7 @@ _shifu_validate_cmd() {
 }
 
 _shifu_validate_args() {
+  shifu_cmd="$1"
   shifu_mode=$shifu_mode_args_run
   _shifu_parse_init
   shifu_parse_eager=true
