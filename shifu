@@ -122,11 +122,8 @@ shifu_run() {
 }
 
 shifu_cmd_name() {
-  case ${shifu_mode:-0} in
-    $shifu_mode_args_run) ;;
-    $shifu_mode_validate) [ $# -ne 1 ] && _shifu_error "Command $shifu_cmd has spaces in shifu_cmd_name: \"$*\"" ;;
-    *) shifu_cmd_name="$1" ;;
-  esac
+  [ ${shifu_mode:-0} -eq $shifu_mode_validate ] && { [ $# -ne 1 ] && _shifu_error "Command $shifu_cmd has spaces in shifu_cmd_name: \"$*\""; return; }
+  [ ${shifu_mode:-0} -ne $shifu_mode_args_run ] && shifu_cmd_name="$1"
 }
 
 shifu_cmd_help() {
@@ -183,16 +180,18 @@ shifu_cmd_args() {
   _shifu_cmd_args "$@"
 }
 
-shifu_cmd_cpte() { _shifu_comp_case_arm "shifu_add_cpts $*"; }
+shifu_cmd_cpte() {
+  [ ${shifu_mode:-0} -eq $shifu_mode_validate ] && { _shifu_validate_comp; return; }
+  _shifu_comp_case_arm "shifu_add_cpts $*"
+}
 
 shifu_cmd_cptf() {
-  if [ ${shifu_mode:-0} -eq $shifu_mode_args_comp ]; then
-    command -v "$1" >/dev/null 2>&1 || _shifu_error "Command ${shifu_cmd:-} references undefined completion function: $1"
-  fi
+  [ ${shifu_mode:-0} -eq $shifu_mode_validate ] && { _shifu_validate_comp "$1"; return; }
   _shifu_comp_case_arm "$1"
 }
 
 shifu_cmd_cptp() {
+  [ ${shifu_mode:-0} -eq $shifu_mode_validate ] && { _shifu_validate_comp; return; }
   case ${1:-} in
     :files:) shifu_tmp_sentinel=SHIFU_COMP_PATH_FILES ;;
     :dirs:)  shifu_tmp_sentinel=SHIFU_COMP_PATH_DIRS ;;
@@ -535,7 +534,6 @@ _shifu_opt_build_comp_defer_parse() {
 # fragment (e.g. shifu_add_cpts ... or a user fn) run when that arm is eval'd
 _shifu_comp_case_arm() {
   [ ${shifu_mode:-0} -ne $shifu_mode_args_comp ] && return
-  [ "$shifu_arg_completion_set" = true ] && _shifu_error "Can only add one completion per argument"
   if [ ${shifu_parse_stage:-0} -ge 2 ]; then
     shifu_comp_remaining_fragment="$1"
   elif [ ${shifu_parse_stage:-0} -eq 1 ]; then
@@ -1431,17 +1429,7 @@ _shifu_validate_cmd_args() {
   shifu_cmd="$1"
   shifu_mode=$shifu_mode_validate
   shifu_parse_stage=0
-  _shifu_invoke_cmd "$1"
-  shifu_mode=$shifu_mode_args_run
-  _shifu_parse_init
-  shifu_parse_eager=true
-  _shifu_case_open
-  _shifu_invoke_cmd "$1"
-  shifu_mode=$shifu_mode_args_comp
-  _shifu_parse_init
-  shifu_comp_eq_patterns=""
   shifu_arg_completion_set=true
-  shifu_last_arg_is_eager=true
   _shifu_invoke_cmd "$1"
   shifu_mode=$shifu_mode_cmds_run
 }
@@ -1473,6 +1461,7 @@ _shifu_validate_opt() {
     _shifu_validate_var="$shifu_list_var"
   fi
   _shifu_validate_var_name "$_shifu_validate_var"
+  shifu_arg_completion_set=false
 }
 
 _shifu_validate_argr() {
@@ -1480,12 +1469,22 @@ _shifu_validate_argr() {
   [ $shifu_parse_stage -gt 1 ] && _shifu_error "No arguments after remaining are declared: $1"
   shifu_parse_stage=1
   _shifu_validate_var_name "$1"
+  shifu_arg_completion_set=false
 }
 
 _shifu_validate_args() {
   [ -n "${shifu_cmd_func:-}" ] || _shifu_error "Positional arguments can only be used in leaf commands"
   [ $shifu_parse_stage -gt 1 ] && _shifu_error "Can only declare remaining arguments once: $1"
   shifu_parse_stage=2
+  shifu_arg_completion_set=false
+}
+
+_shifu_validate_comp() {
+  [ "$shifu_arg_completion_set" = true ] && _shifu_error "Can only add one completion per argument"
+  if [ $# -gt 0 ]; then
+    command -v "$1" >/dev/null 2>&1 || _shifu_error "Command $shifu_cmd references undefined completion function: $1"
+  fi
+  shifu_arg_completion_set=true
 }
 
 _shifu_validate_flag() {

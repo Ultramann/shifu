@@ -1219,7 +1219,7 @@ shifu_test_bad_multiple_completions_single_arg_cmd() {
 
 test_shifu_bad_multiple_cmd_args_complete_calls() {
   expected="Can only add one completion per argument"
-  actual=$(_shifu_complete shifu_test_bad_multiple_completions_single_arg_cmd --shifu-complete cur_word)
+  actual=$(shifu_run shifu_test_bad_multiple_completions_single_arg_cmd --shifu-validate 2>&1)
   shifu_assert_non_zero exit_code $?
   shifu_assert_strings_equal completion "$expected" "$actual"
 }
