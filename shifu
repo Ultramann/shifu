@@ -100,7 +100,6 @@ shifu_mode_opt_names_comp=7
 shifu_mode_validate=8
 
 _shifu_setup() {
-  _shifu_validate_help_flags
   _shifu_help_case_pattern
   _shifu_help_display_flags
   _shifu_help_short_chars
@@ -471,32 +470,6 @@ _shifu_add_equals_comp_case_arms() {
       --) break ;;
       --*) _shifu_append_on_new_line "$shifu_eq_target" "  $shifu_eq_flag=*) shift ;;" ;;
     esac
-  done
-}
-
-_shifu_validate_flag() {
-  case "$1" in
-    -|--) _shifu_error "Invalid option flag: $1" ;;
-    -*)
-      case "${1#-}" in
-        *[!a-zA-Z0-9._-]*) _shifu_error "Invalid character in option flag: $1" ;;
-      esac
-      ;;
-    *) _shifu_error "Option flags must start with - or --, got: $1" ;;
-  esac
-}
-
-_shifu_validate_env_name() {
-  case "$1" in
-    ''|[!a-zA-Z_]*|*[!a-zA-Z0-9_]*)
-      _shifu_error "Invalid environment variable name: =$1" ;;
-  esac
-}
-
-_shifu_validate_help_flags() {
-  _shifu_set_for_looping shifu_help_flags_list shifu_help_flags
-  for shifu_help_flag in $shifu_help_flags_list; do
-    _shifu_validate_flag "$shifu_help_flag"
   done
 }
 
@@ -1462,6 +1435,7 @@ _shifu_list_append() {
 # validation
 
 _shifu_validate() {
+  _shifu_validate_help_flags >&2
   shifu_mode=$shifu_mode_cmds_run
   _shifu_validate_cmd "$1" >&2
   exit 0
@@ -1510,6 +1484,32 @@ _shifu_validate_args() {
   shifu_last_arg_is_eager=true
   _shifu_invoke_cmd "$1"
   shifu_mode=$shifu_mode_cmds_run
+}
+
+_shifu_validate_flag() {
+  case "$1" in
+    -|--) _shifu_error "Invalid option flag: $1" ;;
+    -*)
+      case "${1#-}" in
+        *[!a-zA-Z0-9._-]*) _shifu_error "Invalid character in option flag: $1" ;;
+      esac
+      ;;
+    *) _shifu_error "Option flags must start with - or --, got: $1" ;;
+  esac
+}
+
+_shifu_validate_env_name() {
+  case "$1" in
+    ''|[!a-zA-Z_]*|*[!a-zA-Z0-9_]*)
+      _shifu_error "Invalid environment variable name: =$1" ;;
+  esac
+}
+
+_shifu_validate_help_flags() {
+  _shifu_set_for_looping shifu_help_flags_list shifu_help_flags
+  for shifu_help_flag in $shifu_help_flags_list; do
+    _shifu_validate_flag "$shifu_help_flag"
+  done
 }
 
 # error and debug helpers

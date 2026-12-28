@@ -1346,7 +1346,7 @@ test_shifu_help_flags_validation() {
   run_test() {
     shifu_test_params help_flags expected -- "$@"
     shifu_help_flags="$help_flags"
-    actual=$(shifu_run shifu_test_root_cmd)
+    actual=$(shifu_run shifu_test_root_cmd --shifu-validate 2>&1)
     shifu_assert_strings_equal error_message "$expected" "$actual"
   }
   shifu_parameterize_test run_test \
