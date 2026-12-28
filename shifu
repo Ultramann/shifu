@@ -175,11 +175,13 @@ shifu_cmd_optr() {
 
 shifu_cmd_argr() {
   _shifu_cmd_require_leaf
+  [ ${shifu_mode:-0} -eq $shifu_mode_validate ] && { [ $shifu_parse_stage -lt 1 ] && shifu_parse_stage=1; return; }
   _shifu_cmd_argr "$@"
 }
 
 shifu_cmd_args() {
   _shifu_cmd_require_leaf
+  [ ${shifu_mode:-0} -eq $shifu_mode_validate ] && { shifu_parse_stage=2; return; }
   _shifu_cmd_args "$@"
 }
 
@@ -578,14 +580,12 @@ _shifu_cmd_optb() {
       [ "$shifu_arg_scope" = defer ] && return 0
       _shifu_opt_help_parse "$@"
       shift $shifu_opt_count
-      _shifu_error_if_invalid_arg_order "$1" $shifu_help_stage
       shifu_help_options="$shifu_help_options\n    $4\n    Default: ${2:-empty}, set: $3"
       ;;
     $shifu_mode_args_run)
       _shifu_case_arm_begin "$shifu_arg_scope" "$@"
       _shifu_collect_short_bin "$@"
       shift $shifu_opt_count
-      _shifu_guard_arg_order "$1"
       _shifu_var_default "$1" "$2"
       _shifu_case_arm_flag "$1" "$3"
       [ "$shifu_arg_scope" = defer ] && \
@@ -596,7 +596,6 @@ _shifu_cmd_optb() {
       if [ "$shifu_arg_scope" = eager ]; then
         _shifu_opt_comp_eager_parse "$@"
         shift $shifu_opt_count
-        _shifu_error_if_invalid_arg_order "$1" $shifu_parse_stage
         shifu_case_stmt="$shifu_case_stmt)"
       else
         _shifu_opt_build_comp_defer_parse "$@"
@@ -614,7 +613,6 @@ _shifu_cmd_optd() {
       [ "$shifu_arg_scope" = defer ] && return 0
       _shifu_opt_help_parse "$@"
       shift $shifu_opt_count
-      _shifu_error_if_invalid_arg_order "$1" $shifu_help_stage
       shifu_help_options="$shifu_help_options [$1]\n    $3"
       _shifu_append_default_help shifu_help_options "$2"
       _shifu_append_env_help shifu_help_options
@@ -623,7 +621,6 @@ _shifu_cmd_optd() {
       _shifu_case_arm_begin "$shifu_arg_scope" "$@"
       _shifu_collect_short_val "$@"
       shift $shifu_opt_count
-      _shifu_guard_arg_order "$1"
       _shifu_strip_list_suffix "$1"
       if [ "$shifu_is_list" = true ]; then
         [ -n "${shifu_opt_env:-}" ] && \
@@ -646,7 +643,6 @@ _shifu_cmd_optd() {
       if [ "$shifu_arg_scope" = eager ]; then
         _shifu_opt_comp_eager_parse "$@"
         shift $shifu_opt_count
-        _shifu_error_if_invalid_arg_order "$1" $shifu_parse_stage
         shifu_case_stmt="$shifu_case_stmt) shift;"
       else
         _shifu_opt_build_comp_defer_parse "$@"
@@ -665,7 +661,6 @@ _shifu_cmd_opto() {
       [ "$shifu_arg_scope" = defer ] && return 0
       _shifu_opt_help_parse "$@"
       shift $shifu_opt_count
-      _shifu_error_if_invalid_arg_order "$1" $shifu_help_stage
       shifu_help_options="$shifu_help_options [$1]\n    $4"
       _shifu_append_default_help shifu_help_options "$2"
       _shifu_append_env_help shifu_help_options
@@ -674,7 +669,6 @@ _shifu_cmd_opto() {
       _shifu_case_arm_begin "$shifu_arg_scope" "$@"
       _shifu_collect_opto_short "$@"
       shift $shifu_opt_count
-      _shifu_guard_arg_order "$1"
       _shifu_var_env_default "$1" "$2"
       case "$3" in
         :greedy:) _shifu_case_arm_opto_greedy "$1" ;;
@@ -693,7 +687,6 @@ _shifu_cmd_opto() {
       if [ "$shifu_arg_scope" = eager ]; then
         _shifu_opt_comp_eager_parse "$@"
         shift $shifu_opt_count
-        _shifu_error_if_invalid_arg_order "$1" $shifu_parse_stage
         case "$3" in
           :greedy:) shifu_case_stmt="$shifu_case_stmt) shift;" ;;
           *) shifu_case_stmt="$shifu_case_stmt)" ;;
@@ -718,7 +711,6 @@ _shifu_cmd_optr() {
       [ "$shifu_arg_scope" = defer ] && return 0
       _shifu_opt_help_parse "$@"
       shift $shifu_opt_count
-      _shifu_error_if_invalid_arg_order "$1" $shifu_help_stage
       shifu_help_options="$shifu_help_options $1\n    $2\n    Required"
       _shifu_append_env_help shifu_help_options
       ;;
@@ -728,7 +720,6 @@ _shifu_cmd_optr() {
       shifu_req_flags=""
       _shifu_opt_build shifu_req_flags '' '/' "$@"
       shift $shifu_opt_count
-      _shifu_guard_arg_order "$1"
       _shifu_strip_list_suffix "$1"
       if [ "$shifu_is_list" = true ]; then
         [ -n "${shifu_opt_env:-}" ] && \
@@ -753,7 +744,6 @@ _shifu_cmd_optr() {
       if [ "$shifu_arg_scope" = eager ]; then
         _shifu_opt_comp_eager_parse "$@"
         shift $shifu_opt_count
-        _shifu_error_if_invalid_arg_order "$1" $shifu_parse_stage
         shifu_case_stmt="$shifu_case_stmt) shift;"
       else
         _shifu_opt_build_comp_defer_parse "$@"
@@ -1312,11 +1302,6 @@ _shifu_case_arm_equals() {
   done
 }
 
-_shifu_guard_arg_order() {
-  [ "$shifu_case_scope" = eager ] || return 0
-  _shifu_error_if_invalid_arg_order "$1" $shifu_parse_stage
-}
-
 # parsed variable registration: seed a declared option/arg's shell variable
 #   _shifu_var_default <name> <value>       set a var to its pre-parse default
 #   _shifu_var_require <name> <flags>       mark a var required, naming its flags
@@ -1467,6 +1452,7 @@ _shifu_validate_cmd() {
 _shifu_validate_args() {
   shifu_cmd="$1"
   shifu_mode=$shifu_mode_validate
+  shifu_parse_stage=0
   _shifu_invoke_cmd "$1"
   shifu_mode=$shifu_mode_args_run
   _shifu_parse_init
@@ -1498,6 +1484,8 @@ _shifu_validate_opt() {
     shift
   done
   [ "$shifu_validate_has_flag" = false ] && _shifu_error "Option requires at least one flag"
+  [ $# -gt 0 ] && shift
+  [ $shifu_parse_stage -ne 0 ] && _shifu_error "No options after positional/remaining arguments: $1"
 }
 
 _shifu_validate_flag() {
@@ -1527,11 +1515,6 @@ _shifu_validate_help_flags() {
 }
 
 # error and debug helpers
-
-_shifu_error_if_invalid_arg_order() {
-  [ $2 -eq 0 ] && return
-  _shifu_error "No options after positional/remaining arguments: $1"
-}
 
 _shifu_error() {
   printf '%s\n' "$1"
