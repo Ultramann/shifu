@@ -1916,6 +1916,62 @@ test_shifu_help_empty_default() {
   shifu_assert_strings_equal help_message "$expected" "$actual"
 }
 
+# Validation tests
+shifu_test_validate_missing_name_cmd() {
+  shifu_cmd_func no_op
+}
+
+shifu_test_validate_missing_target_cmd() {
+  shifu_cmd_name no-target
+}
+
+shifu_test_validate_both_targets_cmd() {
+  shifu_cmd_name both-targets
+  shifu_cmd_subs shifu_test_leaf_one_cmd
+  shifu_cmd_func no_op
+}
+
+shifu_test_validate_parent_with_bad_sub_cmd() {
+  shifu_cmd_name bad-parent
+  shifu_cmd_subs shifu_test_leaf_one_cmd shifu_test_validate_missing_name_cmd
+}
+
+test_shifu_validate_good() {
+  run_test() {
+    shifu_test_params cmd -- "$@"
+    actual=$(shifu_run "$cmd" --shifu-validate 2>&1)
+    shifu_assert_zero exit_code $?
+    shifu_assert_empty output "$actual"
+  }
+  shifu_parameterize_test run_test \
+  -- leaf shifu_test_leaf_one_cmd \
+  -- tree shifu_test_root_cmd
+}
+
+test_shifu_validate_bad() {
+  run_test() {
+    shifu_test_params cmd expected_error -- "$@"
+    actual=$(shifu_run "$cmd" --shifu-validate 2>&1)
+    shifu_assert_non_zero exit_code $?
+    shifu_assert_string_contains error_message "$actual" "$expected_error"
+  }
+  shifu_parameterize_test run_test \
+  -- missing_name shifu_test_validate_missing_name_cmd \
+       "Command shifu_test_validate_missing_name_cmd is missing shifu_cmd_name" \
+  -- missing_subs_and_func shifu_test_validate_missing_target_cmd \
+       "Command shifu_test_validate_missing_target_cmd must set exactly one of shifu_cmd_subs or shifu_cmd_func" \
+  -- both_subs_and_func shifu_test_validate_both_targets_cmd \
+       "Command shifu_test_validate_both_targets_cmd must set exactly one of shifu_cmd_subs or shifu_cmd_func" \
+  -- bad_subcmd shifu_test_validate_parent_with_bad_sub_cmd \
+       "Command shifu_test_validate_missing_name_cmd is missing shifu_cmd_name"
+}
+
+test_shifu_validate_error_goes_to_stderr() {
+  stdout=$(shifu_run shifu_test_validate_missing_name_cmd --shifu-validate 2>/dev/null)
+  shifu_assert_non_zero exit_code $?
+  shifu_assert_empty stdout "$stdout"
+}
+
 # Testing utilities
 shifu_skip_test() {
   # skip current test, or parameterized case

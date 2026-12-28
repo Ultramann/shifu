@@ -1474,8 +1474,8 @@ _shifu_validate() {
 _shifu_validate_cmd() {
   _shifu_clear_cmd_vars
   _shifu_invoke_cmd "$1"
-  [ -z "$shifu_cmd_name" ] && _shifu_validate_error "Command $1 is missing cmd_name"
-  [ "${shifu_cmd_subs:+1}" = "${shifu_cmd_func:+1}" ] && _shifu_validate_error "Command $1 ($shifu_cmd_name) must set exactly one of cmd_subs or cmd_func"
+  [ -z "$shifu_cmd_name" ] && _shifu_validate_error "Command $1 is missing shifu_cmd_name"
+  [ "${shifu_cmd_subs:+1}" = "${shifu_cmd_func:+1}" ] && _shifu_validate_error "Command $1 must set exactly one of shifu_cmd_subs or shifu_cmd_func"
   [ -z "$shifu_cmd_subs" ] && return 0
   _shifu_set_for_looping _shifu_val_subs shifu_cmd_subs
   for _shifu_val_sub in $_shifu_val_subs; do _shifu_validate_cmd "$_shifu_val_sub"; done
