@@ -146,28 +146,28 @@ shifu_cmd_func() {
 }
 
 shifu_cmd_optb() {
-  [ ${shifu_mode:-0} -eq $shifu_mode_validate ] && { _shifu_validate_opt "$@"; return; }
+  [ ${shifu_mode:-0} -eq $shifu_mode_validate ] && { _shifu_validate_opt false "$@"; return; }
   _shifu_cmd_get_arg_scope "$@"
   shift $?
   _shifu_cmd_optb "$@"
 }
 
 shifu_cmd_optd() {
-  [ ${shifu_mode:-0} -eq $shifu_mode_validate ] && { _shifu_validate_opt "$@"; return; }
+  [ ${shifu_mode:-0} -eq $shifu_mode_validate ] && { _shifu_validate_opt true "$@"; return; }
   _shifu_cmd_get_arg_scope "$@"
   shift $?
   _shifu_cmd_optd "$@"
 }
 
 shifu_cmd_opto() {
-  [ ${shifu_mode:-0} -eq $shifu_mode_validate ] && { _shifu_validate_opt "$@"; return; }
+  [ ${shifu_mode:-0} -eq $shifu_mode_validate ] && { _shifu_validate_opt false "$@"; return; }
   _shifu_cmd_get_arg_scope "$@"
   shift $?
   _shifu_cmd_opto "$@"
 }
 
 shifu_cmd_optr() {
-  [ ${shifu_mode:-0} -eq $shifu_mode_validate ] && { _shifu_validate_opt "$@"; return; }
+  [ ${shifu_mode:-0} -eq $shifu_mode_validate ] && { _shifu_validate_opt true "$@"; return; }
   _shifu_cmd_get_arg_scope "$@"
   shift $?
   _shifu_cmd_optr "$@"
@@ -623,8 +623,6 @@ _shifu_cmd_optd() {
       shift $shifu_opt_count
       _shifu_strip_list_suffix "$1"
       if [ "$shifu_is_list" = true ]; then
-        [ -n "${shifu_opt_env:-}" ] && \
-          _shifu_error "Cannot combine repeatable (...) with env-var fallback: $shifu_list_var"
         _shifu_var_list "$shifu_list_var" "$2"
         _shifu_case_arm_append "$shifu_list_var"
       else
@@ -722,8 +720,6 @@ _shifu_cmd_optr() {
       shift $shifu_opt_count
       _shifu_strip_list_suffix "$1"
       if [ "$shifu_is_list" = true ]; then
-        [ -n "${shifu_opt_env:-}" ] && \
-          _shifu_error "Cannot combine repeatable (...) with env-var fallback: $shifu_list_var"
         _shifu_var_set "$shifu_list_var" ""
         unset "$shifu_list_var" "${shifu_list_var}_LIST"
         _shifu_var_require "${shifu_list_var}_LIST" "$shifu_req_flags"
@@ -1346,9 +1342,7 @@ _shifu_var_env_seed() {
 }
 
 _shifu_var_set() {
-  eval "$1=\"$2\"" > /dev/null 2>&1
-  [ $? -eq 0 ] && return 0
-  _shifu_error "Invalid variable name: $1"
+  eval "$1=\"$2\""
 }
 
 _shifu_resolve_env() {
@@ -1469,23 +1463,32 @@ _shifu_validate_args() {
 }
 
 _shifu_validate_opt() {
+  _shifu_validate_allow_list="$1"; shift
   if [ -z "${shifu_cmd_func:-}" ]; then
     case "$1" in
       :eager:|:defer:) shift ;;
       *) _shifu_error "Mode :eager: or :defer: required in non-leaf commands" ;;
     esac
   fi
-  shifu_validate_has_flag=false
+  _shifu_validate_has_flag=false
+  _shifu_validate_has_env=false
   while [ $# -gt 0 ] && [ "$1" != -- ]; do
     case "$1" in
-      "="*) _shifu_validate_env_name "${1#=}" ;;
-      *)    _shifu_validate_flag "$1"; shifu_validate_has_flag=true ;;
+      "="*) _shifu_validate_name "Invalid environment variable name: $1" "${1#=}"; _shifu_validate_has_env=true ;;
+      *)    _shifu_validate_flag "$1"; _shifu_validate_has_flag=true ;;
     esac
     shift
   done
-  [ "$shifu_validate_has_flag" = false ] && _shifu_error "Option requires at least one flag"
+  [ "$_shifu_validate_has_flag" = false ] && _shifu_error "Option requires at least one flag"
   [ $# -gt 0 ] && shift
   [ $shifu_parse_stage -ne 0 ] && _shifu_error "No options after positional/remaining arguments: $1"
+  _shifu_strip_list_suffix "$1"
+  _shifu_validate_var="$1"
+  if [ "$_shifu_validate_allow_list" = true ] && [ "$shifu_is_list" = true ]; then
+    [ "$_shifu_validate_has_env" = true ] && _shifu_error "Cannot combine repeatable (...) with env-var fallback: $shifu_list_var"
+    _shifu_validate_var="$shifu_list_var"
+  fi
+  _shifu_validate_var_name "$_shifu_validate_var"
 }
 
 _shifu_validate_flag() {
@@ -1500,11 +1503,14 @@ _shifu_validate_flag() {
   esac
 }
 
-_shifu_validate_env_name() {
-  case "$1" in
-    ''|[!a-zA-Z_]*|*[!a-zA-Z0-9_]*)
-      _shifu_error "Invalid environment variable name: =$1" ;;
+_shifu_validate_name() {
+  case "$2" in
+    ''|[!a-zA-Z_]*|*[!a-zA-Z0-9_]*) _shifu_error "$1" ;;
   esac
+}
+
+_shifu_validate_var_name() {
+  _shifu_validate_name "Invalid variable name: $1" "$1"
 }
 
 _shifu_validate_help_flags() {

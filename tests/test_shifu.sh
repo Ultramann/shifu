@@ -1224,10 +1224,10 @@ test_shifu_bad_multiple_cmd_args_complete_calls() {
   shifu_assert_strings_equal completion "$expected" "$actual"
 }
 
-test_shifu_var_set() {
+test_shifu_validate_var_name() {
   run_test() {
     shifu_test_params var expected_exit expected_output -- "$@"
-    actual=$(_shifu_var_set "$var" any)
+    actual=$(_shifu_validate_var_name "$var")
     shifu_assert_equal exit_code $expected_exit $?
     shifu_assert_strings_equal output "$expected_output" "$actual"
   }
@@ -1486,7 +1486,7 @@ shifu_test_list_optr_bad_var_cmd() {
 }
 
 test_shifu_run_optr_list_bad_var() {
-  actual=$(shifu_run shifu_test_list_optr_bad_var_cmd -i one 2>&1)
+  actual=$(shifu_run shifu_test_list_optr_bad_var_cmd --shifu-validate 2>&1)
   shifu_assert_non_zero exit_code $?
   shifu_assert_strings_equal error_message "Invalid variable name: 1BAD" "$actual"
 }
@@ -1794,7 +1794,7 @@ shifu_test_env_optr_list_cmd() {
 test_shifu_env_list_combo_errors() {
   run_test() {
     shifu_test_params cmd -- "$@"
-    actual=$(shifu_run $cmd 2>&1)
+    actual=$(shifu_run $cmd --shifu-validate 2>&1)
     shifu_assert_non_zero exit_code $?
     shifu_assert_strings_equal error "Cannot combine repeatable (...) with env-var fallback: LIST" "$actual"
   }
