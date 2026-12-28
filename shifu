@@ -146,24 +146,28 @@ shifu_cmd_func() {
 }
 
 shifu_cmd_optb() {
+  [ ${shifu_mode:-0} -eq $shifu_mode_validate ] && { _shifu_validate_opt "$@"; return; }
   _shifu_cmd_get_arg_scope "$@"
   shift $?
   _shifu_cmd_optb "$@"
 }
 
 shifu_cmd_optd() {
+  [ ${shifu_mode:-0} -eq $shifu_mode_validate ] && { _shifu_validate_opt "$@"; return; }
   _shifu_cmd_get_arg_scope "$@"
   shift $?
   _shifu_cmd_optd "$@"
 }
 
 shifu_cmd_opto() {
+  [ ${shifu_mode:-0} -eq $shifu_mode_validate ] && { _shifu_validate_opt "$@"; return; }
   _shifu_cmd_get_arg_scope "$@"
   shift $?
   _shifu_cmd_opto "$@"
 }
 
 shifu_cmd_optr() {
+  [ ${shifu_mode:-0} -eq $shifu_mode_validate ] && { _shifu_validate_opt "$@"; return; }
   _shifu_cmd_get_arg_scope "$@"
   shift $?
   _shifu_cmd_optr "$@"
@@ -838,9 +842,8 @@ _shifu_cmd_get_arg_scope() {
   elif [ "$1" = ":defer:" ]; then
     shifu_arg_scope=defer
     return 1
-  else
-    _shifu_error "Mode :eager: or :defer: required in non-leaf commands"
   fi
+  return 0
 }
 
 _shifu_cmd_require_leaf() {
@@ -1484,6 +1487,15 @@ _shifu_validate_args() {
   shifu_last_arg_is_eager=true
   _shifu_invoke_cmd "$1"
   shifu_mode=$shifu_mode_cmds_run
+}
+
+_shifu_validate_opt() {
+  if [ -z "${shifu_cmd_func:-}" ]; then
+    case "$1" in
+      :eager:|:defer:) ;;
+      *) _shifu_error "Mode :eager: or :defer: required in non-leaf commands" ;;
+    esac
+  fi
 }
 
 _shifu_validate_flag() {

@@ -737,7 +737,7 @@ shifu_test_bad_missing_mode_cmd() {
 
 test_shifu_run_bad_missing_mode() {
   expected="Mode :eager: or :defer: required in non-leaf commands"
-  actual=$(shifu_run shifu_test_bad_missing_mode_cmd does not matter 2>&1)
+  actual=$(shifu_run shifu_test_bad_missing_mode_cmd --shifu-validate 2>&1)
   shifu_assert_non_zero exit_code $?
   shifu_assert_strings_equal error_message "$expected" "$actual"
 }
