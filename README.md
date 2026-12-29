@@ -906,7 +906,7 @@ Shifu has a few variables that can be set after sourcing to change default behav
 
 ### Validation
 
-Shifu can check if your CLI is configured correctly according to its rules. Doing so will ensure your CLI users will not encounter cryptic or confusing error messages due to a CLI misconfiguration.
+Shifu can validate if your CLI is configured correctly according to its rules without running it on every possible combination of inputs. These checks do not run during normal CLI usage, so running validation helps ensure end users will not encounter cryptic or confusing error messages due to a shifu misconfiguration.
 
 ```sh
 <your-cli> --shifu-validate
