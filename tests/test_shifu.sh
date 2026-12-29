@@ -112,6 +112,11 @@ shifu_test_all_options_cmd() {
   shifu_cmd_cptf make_fake_remaining_completions
 }
 
+no_op_cmd() {
+  shifu_cmd_name no-op
+  shifu_cmd_func no_op
+}
+
 no_op() { :; }
 
 make_fake_option_completions() {
@@ -702,13 +707,14 @@ Options
 
 shifu_test_bad_positional_defer_arg_cmd() {
   shifu_cmd_name bad-defer
-  shifu_cmd_subs does not matter
+  shifu_cmd_subs no_op_cmd
 
   shifu_cmd_argr bad_positional "Bad help"
 }
 
 test_shifu_run_bad_positional_defer_arg_cmd() {
-  expected="Positional arguments can only be used in leaf commands"
+  expected='Validation error(s) found:
+* Positional arguments can only be used in leaf commands'
   actual=$(shifu_run shifu_test_bad_positional_defer_arg_cmd --shifu-validate 2>&1)
   shifu_assert_non_zero exit_code $?
   shifu_assert_strings_equal error_message "$expected" "$actual"
@@ -716,13 +722,14 @@ test_shifu_run_bad_positional_defer_arg_cmd() {
 
 shifu_test_bad_positional_eager_arg_cmd() {
   shifu_cmd_name bad-eager
-  shifu_cmd_subs does not matter
+  shifu_cmd_subs no_op_cmd
 
   shifu_cmd_argr bad_positional "Bad help"
 }
 
 test_shifu_run_bad_positional_eager_arg_cmd() {
-  expected="Positional arguments can only be used in leaf commands"
+  expected='Validation error(s) found:
+* Positional arguments can only be used in leaf commands'
   actual=$(shifu_run shifu_test_bad_positional_eager_arg_cmd --shifu-validate 2>&1)
   shifu_assert_non_zero exit_code $?
   shifu_assert_strings_equal error_message "$expected" "$actual"
@@ -730,13 +737,14 @@ test_shifu_run_bad_positional_eager_arg_cmd() {
 
 shifu_test_bad_missing_mode_cmd() {
   shifu_cmd_name bad-mode
-  shifu_cmd_subs does not matter
+  shifu_cmd_subs no_op_cmd
 
   shifu_cmd_optd -o --opt -- VAR default "Missing mode"
 }
 
 test_shifu_run_bad_missing_mode() {
-  expected="Mode :eager: or :defer: required in non-leaf commands"
+  expected='Validation error(s) found:
+* Mode :eager: or :defer: required in non-leaf commands'
   actual=$(shifu_run shifu_test_bad_missing_mode_cmd --shifu-validate 2>&1)
   shifu_assert_non_zero exit_code $?
   shifu_assert_strings_equal error_message "$expected" "$actual"
@@ -744,13 +752,14 @@ test_shifu_run_bad_missing_mode() {
 
 shifu_test_bad_flag_format_cmd() {
   shifu_cmd_name bad-flag
-  shifu_cmd_func does_not_matter
+  shifu_cmd_func no_op
 
   shifu_cmd_optd oops -- VAR default "Flag without dash"
 }
 
 test_shifu_run_bad_flag_format() {
-  expected="Option flags must start with - or --, got: oops"
+  expected='Validation error(s) found:
+* Option flags must start with - or --, got: oops'
   actual=$(shifu_run shifu_test_bad_flag_format_cmd --shifu-validate 2>&1)
   shifu_assert_non_zero exit_code $?
   shifu_assert_strings_equal error_message "$expected" "$actual"
@@ -1218,7 +1227,8 @@ shifu_test_bad_multiple_completions_single_arg_cmd() {
 }
 
 test_shifu_bad_multiple_cmd_args_complete_calls() {
-  expected="Can only add one completion per argument"
+  expected='Validation error(s) found:
+* Can only add one completion per argument'
   actual=$(shifu_run shifu_test_bad_multiple_completions_single_arg_cmd --shifu-validate 2>&1)
   shifu_assert_non_zero exit_code $?
   shifu_assert_strings_equal completion "$expected" "$actual"
@@ -1347,7 +1357,8 @@ test_shifu_help_flags_validation() {
     shifu_test_params help_flags expected -- "$@"
     shifu_help_flags="$help_flags"
     actual=$(shifu_run shifu_test_root_cmd --shifu-validate 2>&1)
-    shifu_assert_strings_equal error_message "$expected" "$actual"
+    shifu_assert_strings_equal error_message "Validation error(s) found:
+* $expected" "$actual"
   }
   shifu_parameterize_test run_test \
   -- no_dash        "help"     "Option flags must start with - or --, got: help" \
@@ -1486,9 +1497,11 @@ shifu_test_list_optr_bad_var_cmd() {
 }
 
 test_shifu_run_optr_list_bad_var() {
+  expected='Validation error(s) found:
+* Invalid variable name: 1BAD'
   actual=$(shifu_run shifu_test_list_optr_bad_var_cmd --shifu-validate 2>&1)
   shifu_assert_non_zero exit_code $?
-  shifu_assert_strings_equal error_message "Invalid variable name: 1BAD" "$actual"
+  shifu_assert_strings_equal error_message "$expected" "$actual"
 }
 
 shifu_test_defer_list_cmd() {
@@ -1700,9 +1713,11 @@ shifu_test_env_no_flag_cmd() {
 }
 
 test_shifu_env_no_flag_errors() {
+  expected='Validation error(s) found:
+* Option requires at least one flag'
   actual=$(shifu_run shifu_test_env_no_flag_cmd --shifu-validate 2>&1)
   shifu_assert_non_zero exit_code $?
-  shifu_assert_strings_equal error "Option requires at least one flag" "$actual"
+  shifu_assert_strings_equal error "$expected" "$actual"
 }
 
 shifu_test_env_optd_cmd() {
@@ -1794,9 +1809,11 @@ shifu_test_env_optr_list_cmd() {
 test_shifu_env_list_combo_errors() {
   run_test() {
     shifu_test_params cmd -- "$@"
+    expected='Validation error(s) found:
+* Cannot combine repeatable (...) with env-var fallback: LIST'
     actual=$(shifu_run $cmd --shifu-validate 2>&1)
     shifu_assert_non_zero exit_code $?
-    shifu_assert_strings_equal error "Cannot combine repeatable (...) with env-var fallback: LIST" "$actual"
+    shifu_assert_strings_equal error "$expected" "$actual"
   }
   shifu_parameterize_test run_test \
   -- optd shifu_test_env_list_cmd \
@@ -1927,13 +1944,13 @@ shifu_test_validate_missing_target_cmd() {
 
 shifu_test_validate_both_targets_cmd() {
   shifu_cmd_name both-targets
-  shifu_cmd_subs shifu_test_leaf_one_cmd
+  shifu_cmd_subs no_op_cmd
   shifu_cmd_func no_op
 }
 
 shifu_test_validate_parent_with_bad_sub_cmd() {
   shifu_cmd_name bad-parent
-  shifu_cmd_subs shifu_test_leaf_one_cmd shifu_test_validate_missing_name_cmd
+  shifu_cmd_subs no_op_cmd shifu_test_validate_missing_name_cmd
 }
 
 shifu_test_validate_dup_sub_a_cmd() {
@@ -1964,7 +1981,7 @@ shifu_test_validate_missing_func_cmd() {
 shifu_test_validate_bad_flag_cmd() {
   shifu_cmd_name bad-flag
   shifu_cmd_func no_op
-  shifu_cmd_optd foo -- VAR default "bad flag"
+  shifu_cmd_optd flag -- VAR default "bad flag"
 }
 
 shifu_test_validate_bad_env_cmd() {
@@ -1981,13 +1998,13 @@ shifu_test_validate_bad_var_cmd() {
 
 shifu_test_validate_nonleaf_no_scope_cmd() {
   shifu_cmd_name no-scope
-  shifu_cmd_subs shifu_test_leaf_one_cmd
+  shifu_cmd_subs no_op_cmd
   shifu_cmd_optd -f -- VAR default "missing scope"
 }
 
 shifu_test_validate_nonleaf_positional_cmd() {
   shifu_cmd_name nonleaf-positional
-  shifu_cmd_subs shifu_test_leaf_one_cmd
+  shifu_cmd_subs no_op_cmd
   shifu_cmd_argr ARG "positional on non-leaf"
 }
 
@@ -2022,6 +2039,11 @@ shifu_test_validate_missing_cptf_cmd() {
 shifu_test_validate_space_name_cmd() {
   shifu_cmd_name bad name
   shifu_cmd_func no_op
+}
+
+shifu_test_validate_multiple_errors_cmd() {
+  shifu_cmd_name multi-bad
+  shifu_cmd_subs shifu_test_validate_missing_name_cmd shifu_test_validate_bad_flag_cmd shifu_test_validate_nope_cmd
 }
 
 test_shifu_validate_good() {
@@ -2061,7 +2083,7 @@ test_shifu_validate_bad() {
   -- undefined_func shifu_test_validate_missing_func_cmd \
        "Command shifu_test_validate_missing_func_cmd references undefined function: shifu_test_validate_nope_func" \
   -- bad_flag shifu_test_validate_bad_flag_cmd \
-       "Option flags must start with - or --, got: foo" \
+       "Option flags must start with - or --, got: flag" \
   -- bad_env shifu_test_validate_bad_env_cmd \
        "Invalid environment variable name: =1BAD" \
   -- bad_var shifu_test_validate_bad_var_cmd \
@@ -2086,6 +2108,16 @@ test_shifu_validate_error_goes_to_stderr() {
   stdout=$(shifu_run shifu_test_validate_missing_name_cmd --shifu-validate 2>/dev/null)
   shifu_assert_non_zero exit_code $?
   shifu_assert_empty stdout "$stdout"
+}
+
+test_shifu_validate_multiple_errors() {
+  expected='Validation error(s) found:
+* Command shifu_test_validate_multiple_errors_cmd references undefined subcommand: shifu_test_validate_nope_cmd
+* Command shifu_test_validate_missing_name_cmd is missing shifu_cmd_name
+* Option flags must start with - or --, got: flag'
+  actual=$(shifu_run shifu_test_validate_multiple_errors_cmd --shifu-validate 2>&1)
+  shifu_assert_non_zero exit_code $?
+  shifu_assert_strings_equal error_message "$expected" "$actual"
 }
 
 # Testing utilities
