@@ -67,6 +67,10 @@
 #   shifu_less
 #     define unprefixed aliases (cmd_name, cmd_optb, ...) for terser scripts
 #
+# Validation
+#   --shifu-validate
+#     pass to CLI to check configuration without running commands
+#
 # Example
 #   #! /bin/sh
 #   . "${0%/*}"/shifu || exit 1
@@ -97,9 +101,9 @@ shifu_mode_help_subs=4
 shifu_mode_cmds_comp=5
 shifu_mode_args_comp=6
 shifu_mode_opt_names_comp=7
+shifu_mode_validate=8
 
 _shifu_setup() {
-  _shifu_validate_help_flags
   _shifu_help_case_pattern
   _shifu_help_display_flags
   _shifu_help_short_chars
@@ -115,13 +119,14 @@ shifu_run() {
     *) case "$2" in
         --tab-completion) _shifu_generate_tab_completion "$@" ;;
         --shifu-complete) _shifu_complete "$@" ;;
+        --shifu-validate) _shifu_validate "$1" ;;
         *) _shifu_run "$@" ;;
        esac ;;
   esac
 }
 
 shifu_cmd_name() {
-  [ $# -ne 1 ] && _shifu_error "Commands cannot contain spaces got: \"$@\""
+  [ ${shifu_mode:-0} -eq $shifu_mode_validate ] && { [ $# -ne 1 ] && _shifu_validation_error "shifu_cmd_name cannot contain spaces, got '$*'"; return; }
   [ ${shifu_mode:-0} -ne $shifu_mode_args_run ] && shifu_cmd_name="$1"
 }
 
@@ -142,44 +147,55 @@ shifu_cmd_func() {
 }
 
 shifu_cmd_optb() {
+  [ ${shifu_mode:-0} -eq $shifu_mode_validate ] && { _shifu_validate_opt false "$@"; return; }
   _shifu_cmd_get_arg_scope "$@"
   shift $?
   _shifu_cmd_optb "$@"
 }
 
 shifu_cmd_optd() {
+  [ ${shifu_mode:-0} -eq $shifu_mode_validate ] && { _shifu_validate_opt true "$@"; return; }
   _shifu_cmd_get_arg_scope "$@"
   shift $?
   _shifu_cmd_optd "$@"
 }
 
 shifu_cmd_opto() {
+  [ ${shifu_mode:-0} -eq $shifu_mode_validate ] && { _shifu_validate_opt false "$@"; return; }
   _shifu_cmd_get_arg_scope "$@"
   shift $?
   _shifu_cmd_opto "$@"
 }
 
 shifu_cmd_optr() {
+  [ ${shifu_mode:-0} -eq $shifu_mode_validate ] && { _shifu_validate_opt true "$@"; return; }
   _shifu_cmd_get_arg_scope "$@"
   shift $?
   _shifu_cmd_optr "$@"
 }
 
 shifu_cmd_argr() {
-  _shifu_cmd_require_leaf
+  [ ${shifu_mode:-0} -eq $shifu_mode_validate ] && { _shifu_validate_argr "$@"; return; }
   _shifu_cmd_argr "$@"
 }
 
 shifu_cmd_args() {
-  _shifu_cmd_require_leaf
+  [ ${shifu_mode:-0} -eq $shifu_mode_validate ] && { _shifu_validate_args "$@"; return; }
   _shifu_cmd_args "$@"
 }
 
-shifu_cmd_cpte() { _shifu_comp_case_arm "shifu_add_cpts $*"; }
+shifu_cmd_cpte() {
+  [ ${shifu_mode:-0} -eq $shifu_mode_validate ] && { _shifu_validate_comp; return; }
+  _shifu_comp_case_arm "shifu_add_cpts $*"
+}
 
-shifu_cmd_cptf() { _shifu_comp_case_arm "$1"; }
+shifu_cmd_cptf() {
+  [ ${shifu_mode:-0} -eq $shifu_mode_validate ] && { _shifu_validate_comp "$1"; return; }
+  _shifu_comp_case_arm "$1"
+}
 
 shifu_cmd_cptp() {
+  [ ${shifu_mode:-0} -eq $shifu_mode_validate ] && { _shifu_validate_comp; return; }
   case ${1:-} in
     :files:) shifu_tmp_sentinel=SHIFU_COMP_PATH_FILES ;;
     :dirs:)  shifu_tmp_sentinel=SHIFU_COMP_PATH_DIRS ;;
@@ -286,7 +302,7 @@ _shifu_run() {
     fi
     _shifu_help "$shifu_cur_cmd" 1
   done
-  [ -z "$shifu_cmd_func" ] && { echo "$shifu_cmd_name requires arguments"; _shifu_help "$shifu_cmd" 1; }
+  [ -z "$shifu_cmd_func" ] && _shifu_error "$shifu_cmd_name requires arguments" "$shifu_cmd"
   if [ -n "${shifu_help_pattern:-}" ]; then
     eval "case \"\${1:-}\" in $shifu_help_pattern) _shifu_help \"\$shifu_cmd\" 0 ;; esac"
   fi
@@ -295,15 +311,8 @@ _shifu_run() {
 
 _shifu_parse_args() {
   shifu_mode=$shifu_mode_args_run
-  shifu_parse_stage=0
-  _shifu_pos_idx=0
-  shifu_pos_count=0
-  shifu_remaining_declared=false
-  _shifu_remaining_count=0
-  _shifu_end_of_options=false
+  _shifu_parse_init
   shifu_arg_stmt=""
-  shifu_short_bin=""
-  shifu_short_val=""
   shifu_parse_eager="$1"; shifu_cmd="$2"; shift 2
   [ "$shifu_parse_eager" = true ] && shifu_required_variables_eager=""
   shifu_required_positionals=""
@@ -316,7 +325,6 @@ _shifu_parse_args() {
   _shifu_case_arm_help
   _shifu_invoke_cmd "$shifu_cmd"
   _shifu_case_close
-  _shifu_args_parsed=0
   _shifu_n_args=$#
   while [ $# -gt $_shifu_remaining_count ]; do
     if [ "$_shifu_end_of_options" = true ]; then
@@ -337,21 +345,31 @@ _shifu_parse_args() {
     shifu_req_var="${shifu_req_entry%%:*}"
     shifu_req_flags="${shifu_req_entry#*:}"
     eval "if [ \"\${$shifu_req_var+set}\" != set ]; then
-      echo \"Required option, $shifu_req_flags, is not set for the $shifu_cmd_name command\"
-      _shifu_help \"$shifu_cmd\" 1
+      _shifu_error \"Required option, $shifu_req_flags, is not set for the $shifu_cmd_name command\" \"$shifu_cmd\"
     fi"
   done
   _shifu_set_for_looping shifu_req_positionals shifu_required_positionals
   for shifu_req_positional in $shifu_req_positionals; do
     eval "if [ -z \"\${$shifu_req_positional}\" ]; then
-      echo \"Missing positional argument $shifu_req_positional\"
-      _shifu_help \"$shifu_cmd\" 1
+      _shifu_error \"Missing positional argument $shifu_req_positional\" \"$shifu_cmd\"
     fi"
   done
   if [ "$shifu_parse_eager" = false ]; then
     [ "${SHIFU_SET_X:-0}" = 1 ] && set +x
     "$shifu_cmd_func" "$@"
   fi
+}
+
+_shifu_parse_init() {
+  shifu_parse_stage=0
+  _shifu_pos_idx=0
+  shifu_pos_count=0
+  shifu_remaining_declared=false
+  _shifu_remaining_count=0
+  _shifu_end_of_options=false
+  shifu_short_bin=""
+  shifu_short_val=""
+  _shifu_args_parsed=0
 }
 
 _shifu_ack_arg() {
@@ -420,12 +438,8 @@ _shifu_opt_build() {
   shifu_opt_has_flag=false
   while [ $# -gt 0 ] && [ "$1" != -- ]; do
     case "$1" in
-      "="*)
-        _shifu_validate_env_name "${1#=}"
-        shifu_opt_env="${shifu_opt_env:+$shifu_opt_env }${1#=}"
-        ;;
+      "="*) shifu_opt_env="${shifu_opt_env:+$shifu_opt_env }${1#=}" ;;
       *)
-        _shifu_validate_flag "$1"
         if [ "$shifu_opt_has_flag" = false ]; then
           eval "$shifu_build_var=\"\${$shifu_build_var:-}$shifu_build_prefix\$1\""
           shifu_opt_has_flag=true
@@ -437,9 +451,6 @@ _shifu_opt_build() {
     shifu_opt_count=$((shifu_opt_count + 1))
     shift
   done
-  if [ "$shifu_opt_has_flag" = false ]; then
-    _shifu_error "Option requires at least one flag"
-  fi
 }
 
 _shifu_add_comp_eq_patterns() {
@@ -457,32 +468,6 @@ _shifu_add_equals_comp_case_arms() {
       --) break ;;
       --*) _shifu_append_on_new_line "$shifu_eq_target" "  $shifu_eq_flag=*) shift ;;" ;;
     esac
-  done
-}
-
-_shifu_validate_flag() {
-  case "$1" in
-    -|--) _shifu_error "Invalid option flag: $1" ;;
-    -*)
-      case "${1#-}" in
-        *[!a-zA-Z0-9._-]*) _shifu_error "Invalid character in option flag: $1" ;;
-      esac
-      ;;
-    *) _shifu_error "Option flags must start with - or --, got: $1" ;;
-  esac
-}
-
-_shifu_validate_env_name() {
-  case "$1" in
-    ''|[!a-zA-Z_]*|*[!a-zA-Z0-9_]*)
-      _shifu_error "Invalid environment variable name: =$1" ;;
-  esac
-}
-
-_shifu_validate_help_flags() {
-  _shifu_set_for_looping shifu_help_flags_list shifu_help_flags
-  for shifu_help_flag in $shifu_help_flags_list; do
-    _shifu_validate_flag "$shifu_help_flag"
   done
 }
 
@@ -551,7 +536,6 @@ _shifu_opt_build_comp_defer_parse() {
 # fragment (e.g. shifu_add_cpts ... or a user fn) run when that arm is eval'd
 _shifu_comp_case_arm() {
   [ ${shifu_mode:-0} -ne $shifu_mode_args_comp ] && return
-  [ "$shifu_arg_completion_set" = true ] && _shifu_error "Can only add one completion per argument"
   if [ ${shifu_parse_stage:-0} -ge 2 ]; then
     shifu_comp_remaining_fragment="$1"
   elif [ ${shifu_parse_stage:-0} -eq 1 ]; then
@@ -594,14 +578,12 @@ _shifu_cmd_optb() {
       [ "$shifu_arg_scope" = defer ] && return 0
       _shifu_opt_help_parse "$@"
       shift $shifu_opt_count
-      _shifu_error_if_invalid_arg_order "$1" $shifu_help_stage
       shifu_help_options="$shifu_help_options\n    $4\n    Default: ${2:-empty}, set: $3"
       ;;
     $shifu_mode_args_run)
       _shifu_case_arm_begin "$shifu_arg_scope" "$@"
       _shifu_collect_short_bin "$@"
       shift $shifu_opt_count
-      _shifu_guard_arg_order "$1"
       _shifu_var_default "$1" "$2"
       _shifu_case_arm_flag "$1" "$3"
       [ "$shifu_arg_scope" = defer ] && \
@@ -612,7 +594,6 @@ _shifu_cmd_optb() {
       if [ "$shifu_arg_scope" = eager ]; then
         _shifu_opt_comp_eager_parse "$@"
         shift $shifu_opt_count
-        _shifu_error_if_invalid_arg_order "$1" $shifu_parse_stage
         shifu_case_stmt="$shifu_case_stmt)"
       else
         _shifu_opt_build_comp_defer_parse "$@"
@@ -630,7 +611,6 @@ _shifu_cmd_optd() {
       [ "$shifu_arg_scope" = defer ] && return 0
       _shifu_opt_help_parse "$@"
       shift $shifu_opt_count
-      _shifu_error_if_invalid_arg_order "$1" $shifu_help_stage
       shifu_help_options="$shifu_help_options [$1]\n    $3"
       _shifu_append_default_help shifu_help_options "$2"
       _shifu_append_env_help shifu_help_options
@@ -639,11 +619,8 @@ _shifu_cmd_optd() {
       _shifu_case_arm_begin "$shifu_arg_scope" "$@"
       _shifu_collect_short_val "$@"
       shift $shifu_opt_count
-      _shifu_guard_arg_order "$1"
       _shifu_strip_list_suffix "$1"
       if [ "$shifu_is_list" = true ]; then
-        [ -n "${shifu_opt_env:-}" ] && \
-          _shifu_error "Cannot combine repeatable (...) with env-var fallback: $shifu_list_var"
         _shifu_var_list "$shifu_list_var" "$2"
         _shifu_case_arm_append "$shifu_list_var"
       else
@@ -662,7 +639,6 @@ _shifu_cmd_optd() {
       if [ "$shifu_arg_scope" = eager ]; then
         _shifu_opt_comp_eager_parse "$@"
         shift $shifu_opt_count
-        _shifu_error_if_invalid_arg_order "$1" $shifu_parse_stage
         shifu_case_stmt="$shifu_case_stmt) shift;"
       else
         _shifu_opt_build_comp_defer_parse "$@"
@@ -681,7 +657,6 @@ _shifu_cmd_opto() {
       [ "$shifu_arg_scope" = defer ] && return 0
       _shifu_opt_help_parse "$@"
       shift $shifu_opt_count
-      _shifu_error_if_invalid_arg_order "$1" $shifu_help_stage
       shifu_help_options="$shifu_help_options [$1]\n    $4"
       _shifu_append_default_help shifu_help_options "$2"
       _shifu_append_env_help shifu_help_options
@@ -690,7 +665,6 @@ _shifu_cmd_opto() {
       _shifu_case_arm_begin "$shifu_arg_scope" "$@"
       _shifu_collect_opto_short "$@"
       shift $shifu_opt_count
-      _shifu_guard_arg_order "$1"
       _shifu_var_env_default "$1" "$2"
       case "$3" in
         :greedy:) _shifu_case_arm_opto_greedy "$1" ;;
@@ -709,7 +683,6 @@ _shifu_cmd_opto() {
       if [ "$shifu_arg_scope" = eager ]; then
         _shifu_opt_comp_eager_parse "$@"
         shift $shifu_opt_count
-        _shifu_error_if_invalid_arg_order "$1" $shifu_parse_stage
         case "$3" in
           :greedy:) shifu_case_stmt="$shifu_case_stmt) shift;" ;;
           *) shifu_case_stmt="$shifu_case_stmt)" ;;
@@ -734,7 +707,6 @@ _shifu_cmd_optr() {
       [ "$shifu_arg_scope" = defer ] && return 0
       _shifu_opt_help_parse "$@"
       shift $shifu_opt_count
-      _shifu_error_if_invalid_arg_order "$1" $shifu_help_stage
       shifu_help_options="$shifu_help_options $1\n    $2\n    Required"
       _shifu_append_env_help shifu_help_options
       ;;
@@ -744,11 +716,8 @@ _shifu_cmd_optr() {
       shifu_req_flags=""
       _shifu_opt_build shifu_req_flags '' '/' "$@"
       shift $shifu_opt_count
-      _shifu_guard_arg_order "$1"
       _shifu_strip_list_suffix "$1"
       if [ "$shifu_is_list" = true ]; then
-        [ -n "${shifu_opt_env:-}" ] && \
-          _shifu_error "Cannot combine repeatable (...) with env-var fallback: $shifu_list_var"
         _shifu_var_set "$shifu_list_var" ""
         unset "$shifu_list_var" "${shifu_list_var}_LIST"
         _shifu_var_require "${shifu_list_var}_LIST" "$shifu_req_flags"
@@ -769,7 +738,6 @@ _shifu_cmd_optr() {
       if [ "$shifu_arg_scope" = eager ]; then
         _shifu_opt_comp_eager_parse "$@"
         shift $shifu_opt_count
-        _shifu_error_if_invalid_arg_order "$1" $shifu_parse_stage
         shifu_case_stmt="$shifu_case_stmt) shift;"
       else
         _shifu_opt_build_comp_defer_parse "$@"
@@ -785,11 +753,7 @@ _shifu_cmd_optr() {
 _shifu_cmd_argr() {
   case ${shifu_mode:-0} in
     $shifu_mode_help_run)
-      if [ $shifu_help_stage -lt 1 ]; then
-        shifu_help_stage=1
-      elif [ $shifu_help_stage -gt 1 ]; then
-        _shifu_error "No arguments after remaining are declared: $1"
-      fi
+      [ $shifu_help_stage -lt 1 ] && shifu_help_stage=1
       shifu_help_usage="${shifu_help_usage:-} $1"
       shifu_help_arguments="${shifu_help_arguments:-}\n  $1\n    $2"
       ;;
@@ -798,8 +762,6 @@ _shifu_cmd_argr() {
         shifu_parse_stage=1
         _shifu_case_arm_invalid
         _shifu_case_positional_open
-      elif [ $shifu_parse_stage -gt 1 ]; then
-        _shifu_error "No arguments after remaining are declared: $1"
       fi
       _shifu_var_default "$1" ""
       _shifu_var_require_pos "$1"
@@ -810,8 +772,6 @@ _shifu_cmd_argr() {
       if [ $shifu_parse_stage -eq 0 ]; then
         shifu_parse_stage=1
         _shifu_add_comp_eq_patterns
-      elif [ $shifu_parse_stage -gt 1 ]; then
-        _shifu_error "No arguments after remaining are declared: $1"
       fi
       eval "shifu_comp_pos_fragment_$shifu_pos_count=''"
       shifu_pos_count=$((shifu_pos_count + 1))
@@ -827,14 +787,12 @@ _shifu_cmd_args() {
       shifu_help_arguments="${shifu_help_arguments:-}\n  REMAINING\n    $1"
       ;;
     $shifu_mode_args_run)
-      [ $shifu_parse_stage -gt 1 ] && _shifu_error "Can only declare remaining arguments once: $1"
       [ $shifu_parse_stage -eq 0 ] && _shifu_case_arm_invalid
       shifu_parse_stage=2
       shifu_remaining_declared=true
       ;;
     $shifu_mode_args_comp)
       _shifu_opt_comp_preamble
-      [ $shifu_parse_stage -eq 2 ] && _shifu_error "Can only declare remaining arguments once: $1"
       [ $shifu_parse_stage -eq 0 ] && _shifu_add_comp_eq_patterns
       shifu_parse_stage=2
       ;;
@@ -851,13 +809,8 @@ _shifu_cmd_get_arg_scope() {
   elif [ "$1" = ":defer:" ]; then
     shifu_arg_scope=defer
     return 1
-  else
-    _shifu_error "Mode :eager: or :defer: required in non-leaf commands"
   fi
-}
-
-_shifu_cmd_require_leaf() {
-  [ -n "${shifu_cmd_func:-}" ] || _shifu_error "Positional arguments can only be used in leaf commands"
+  return 0
 }
 
 _shifu_generate_tab_completion() {
@@ -1021,17 +974,10 @@ _shifu_complete_subcmd_names() {
 
 _shifu_complete_func_args() {
   shifu_mode=$shifu_mode_args_comp
-  shifu_parse_stage=0
-  _shifu_pos_idx=0
-  shifu_pos_count=0
-  shifu_remaining_declared=false
-  _shifu_end_of_options=false
+  _shifu_parse_init
   shifu_comp_remaining_fragment=''
   shifu_comp_arg_stmt=''
-  shifu_short_bin=""
-  shifu_short_val=""
   shifu_parse_eager="$1"; shifu_cmd="$2"; shift 2
-  _shifu_args_parsed=0
   shifu_comp_eq_patterns=""
   shifu_case_stmt="case \"\${1:-}\" in "
   if [ "$shifu_parse_eager" = false -a -n "${shifu_defer_comp_case:-}" ]; then
@@ -1183,7 +1129,7 @@ _shifu_case_arm_bundle() {
     shifu_bundle_default="_shifu_comp_done=true"
   else
     shifu_bundle_ack="; _shifu_args_parsed=\$((_shifu_args_parsed - 1))"
-    shifu_bundle_default="echo \"Invalid option: \$1\"; _shifu_help \"\$shifu_cmd\" 1"
+    shifu_bundle_default="_shifu_error \"Invalid option: \$1\" \"\$shifu_cmd\""
   fi
   shifu_case_stmt="$shifu_case_stmt
   -[!-]?*)
@@ -1203,7 +1149,7 @@ _shifu_case_arm_invalid() {
   --) _shifu_end_of_options=true; shift; _shifu_ack_arg ;;"
   _shifu_case_arm_bundle
   shifu_case_stmt="$shifu_case_stmt
-  -*) echo \"Invalid option: \$1\"; _shifu_help \"\$shifu_cmd\" 1 ;;
+  -*) _shifu_error \"Invalid option: \$1\" \"\$shifu_cmd\" ;;
   *)"
 }
 
@@ -1220,9 +1166,9 @@ _shifu_case_close() {
       _shifu_append_on_new_line shifu_case_stmt "    break;;"
     else
       shifu_case_stmt="$shifu_case_stmt
-    echo \"Unexpected argument: \$1\"; _shifu_help \"\$shifu_cmd\" 1 ;;"
+    _shifu_error \"Unexpected argument: \$1\" \"\$shifu_cmd\" ;;"
     fi
-    shifu_arg_stmt="echo \"Unexpected argument: \$1\"; _shifu_help \"\$shifu_cmd\" 1"
+    shifu_arg_stmt="_shifu_error \"Unexpected argument: \$1\" \"\$shifu_cmd\""
   fi
   _shifu_append_on_new_line shifu_case_stmt "esac"
 }
@@ -1299,7 +1245,7 @@ _shifu_case_positional_close() {
   *) _shifu_remaining=\"\$1\"; shift; set -- \"\$@\" \"\$_shifu_remaining\"; _shifu_remaining_count=\$((_shifu_remaining_count + 1)) ;;"
   else
     shifu_arg_stmt="$shifu_arg_stmt
-  *) echo \"Unexpected positional: \$1\"; _shifu_help \"\$shifu_cmd\" 1 ;;"
+  *) _shifu_error \"Unexpected positional: \$1\" \"\$shifu_cmd\" ;;"
   fi
   shifu_arg_stmt="$shifu_arg_stmt
 esac
@@ -1308,9 +1254,9 @@ if [ \$_shifu_pos_idx -lt $shifu_pos_count ]; then _shifu_pos_idx=\$((_shifu_pos
 
 _shifu_case_require_value() {
   if [ "$shifu_case_scope" = eager ]; then
-    shifu_case_stmt="$shifu_case_stmt) [ \$((\$# - _shifu_remaining_count)) -lt 2 ] && { echo \"Option \$1 requires a value\"; _shifu_help \"\$shifu_cmd\" 1; };"
+    shifu_case_stmt="$shifu_case_stmt) [ \$((\$# - _shifu_remaining_count)) -lt 2 ] && _shifu_error \"Option \$1 requires a value\" \"\$shifu_cmd\";"
   else
-    shifu_defer_case="${shifu_defer_case:-}) [ \\\$((\\\$# - _shifu_remaining_count)) -lt 2 ] && { echo \\\"Option \\\$1 requires a value\\\"; _shifu_help \\\"\\\$shifu_cmd\\\" 1; };"
+    shifu_defer_case="${shifu_defer_case:-}) [ \\\$((\\\$# - _shifu_remaining_count)) -lt 2 ] && _shifu_error \\\"Option \\\$1 requires a value\\\" \\\"\\\$shifu_cmd\\\";"
   fi
 }
 
@@ -1334,11 +1280,6 @@ _shifu_case_arm_equals() {
         fi ;;
     esac
   done
-}
-
-_shifu_guard_arg_order() {
-  [ "$shifu_case_scope" = eager ] || return 0
-  _shifu_error_if_invalid_arg_order "$1" $shifu_parse_stage
 }
 
 # parsed variable registration: seed a declared option/arg's shell variable
@@ -1385,9 +1326,7 @@ _shifu_var_env_seed() {
 }
 
 _shifu_var_set() {
-  eval "$1=\"$2\"" > /dev/null 2>&1
-  [ $? -eq 0 ] && return 0
-  _shifu_error "Invalid variable name: $1"
+  eval "$1=\"$2\""
 }
 
 _shifu_resolve_env() {
@@ -1452,16 +1391,163 @@ _shifu_list_append() {
   eval "$1=\"\${$1:-}\${$1:+ }$2\""
 }
 
-# error and debug helpers
+# validation
 
-_shifu_error_if_invalid_arg_order() {
-  [ $2 -eq 0 ] && return
-  _shifu_error "No options after positional/remaining arguments: $1"
+_shifu_validate() {
+  _shifu_validation_count=0
+  _shifu_validation_errors=""
+  _shifu_validation_ctx="shifu_help_flags: "
+  _shifu_validate_help_flags
+  _shifu_validation_ctx=""
+  shifu_mode=$shifu_mode_cmds_run
+  _shifu_validate_cmd "$1"
+  if [ $_shifu_validation_count -gt 0 ]; then
+    _shifu_validation_label=errors
+    [ $_shifu_validation_count -eq 1 ] && _shifu_validation_label=error
+    printf 'Validation %s (%d):\n%s\n' \
+      "$_shifu_validation_label" "$_shifu_validation_count" "$_shifu_validation_errors" >&2
+    exit 1
+  fi
+  exit 0
 }
 
+_shifu_validation_error() {
+  if [ "${_shifu_validation_count+set}" = set ]; then
+    _shifu_validation_count=$((_shifu_validation_count + 1))
+    _shifu_validation_errors="${_shifu_validation_errors:+$_shifu_validation_errors
+}* ${_shifu_validation_ctx:-}$1"
+  else
+    printf '%s\n' "$1"
+  fi
+  return 1
+}
+
+_shifu_validate_cmd() {
+  _shifu_validation_ctx="$1: "
+  command -v "$1" >/dev/null 2>&1 || { _shifu_validation_error "is undefined"; return 0; }
+  _shifu_clear_cmd_vars
+  _shifu_invoke_cmd "$1"
+  [ -z "$shifu_cmd_name" ] && { _shifu_validation_error "missing shifu_cmd_name"; return 0; }
+  [ "${shifu_cmd_subs:+1}" = "${shifu_cmd_func:+1}" ] && { _shifu_validation_error "must set exactly one of shifu_cmd_subs or shifu_cmd_func"; return 0; }
+  _shifu_validate_cmd_args "$1"
+  [ -n "$shifu_cmd_func" ] && {
+    command -v "$shifu_cmd_func" >/dev/null 2>&1 || _shifu_validation_error "references undefined function '$shifu_cmd_func'"
+    return 0
+  }
+  _shifu_set_for_looping _shifu_validate_subs shifu_cmd_subs
+  _shifu_validate_names=""
+  for _shifu_validate_sub in $_shifu_validate_subs; do
+    command -v "$_shifu_validate_sub" >/dev/null 2>&1 || { _shifu_validation_error "references undefined subcommand '$_shifu_validate_sub'"; continue; }
+    _shifu_clear_cmd_vars
+    _shifu_invoke_cmd "$_shifu_validate_sub"
+    if [ -n "$shifu_cmd_name" ]; then
+      case " $_shifu_validate_names " in
+        *" $shifu_cmd_name "*) _shifu_validation_error "has duplicate subcommand name '$shifu_cmd_name'" ;;
+      esac
+      _shifu_validate_names="$_shifu_validate_names $shifu_cmd_name"
+    fi
+  done
+  for _shifu_validate_sub in $_shifu_validate_subs; do
+    command -v "$_shifu_validate_sub" >/dev/null 2>&1 && _shifu_validate_cmd "$_shifu_validate_sub"
+  done
+}
+
+_shifu_validate_cmd_args() {
+  shifu_cmd="$1"
+  shifu_mode=$shifu_mode_validate
+  shifu_parse_stage=0
+  shifu_arg_completion_set=true
+  _shifu_invoke_cmd "$1"
+  shifu_mode=$shifu_mode_cmds_run
+}
+
+_shifu_validate_opt() {
+  shifu_arg_completion_set=false
+  _shifu_validate_allow_list="$1"; shift
+  if [ -z "${shifu_cmd_func:-}" ]; then
+    case "$1" in
+      :eager:|:defer:) shift ;;
+      *) _shifu_validation_error "mode :eager: or :defer: required in non-leaf commands"; return 1 ;;
+    esac
+  fi
+  _shifu_validate_has_flag=false
+  _shifu_validate_has_env=false
+  while [ $# -gt 0 ] && [ "$1" != -- ]; do
+    case "$1" in
+      "="*) _shifu_validate_name "invalid environment variable name '$1'" "${1#=}"; _shifu_validate_has_env=true ;;
+      *)    _shifu_validate_flag "$1"; _shifu_validate_has_flag=true ;;
+    esac
+    shift
+  done
+  [ "$_shifu_validate_has_flag" = false ] && { _shifu_validation_error "option requires at least one flag"; return 1; }
+  [ $# -gt 0 ] && shift
+  [ $shifu_parse_stage -ne 0 ] && { _shifu_validation_error "no options after positional/remaining arguments '$1'"; return 1; }
+  _shifu_strip_list_suffix "$1"
+  _shifu_validate_var="$1"
+  if [ "$_shifu_validate_allow_list" = true ] && [ "$shifu_is_list" = true ]; then
+    [ "$_shifu_validate_has_env" = true ] && _shifu_validation_error "cannot combine repeatable (...) with env-var fallback '$shifu_list_var'"
+    _shifu_validate_var="$shifu_list_var"
+  fi
+  _shifu_validate_var_name "$_shifu_validate_var"
+}
+
+_shifu_validate_argr() {
+  shifu_arg_completion_set=false
+  [ -n "${shifu_cmd_func:-}" ] || { _shifu_validation_error "positional arguments can only be used in leaf commands"; return 1; }
+  [ $shifu_parse_stage -gt 1 ] && { _shifu_validation_error "no arguments after remaining are declared '$1'"; return 1; }
+  shifu_parse_stage=1
+  _shifu_validate_var_name "$1"
+}
+
+_shifu_validate_args() {
+  shifu_arg_completion_set=false
+  [ -n "${shifu_cmd_func:-}" ] || { _shifu_validation_error "positional arguments can only be used in leaf commands"; return 1; }
+  [ $shifu_parse_stage -gt 1 ] && { _shifu_validation_error "can only declare remaining arguments once '$1'"; return 1; }
+  shifu_parse_stage=2
+}
+
+_shifu_validate_comp() {
+  [ "$shifu_arg_completion_set" = true ] && _shifu_validation_error "can only add one completion per argument"
+  if [ $# -gt 0 ]; then
+    command -v "$1" >/dev/null 2>&1 || _shifu_validation_error "undefined completion function '$1'"
+  fi
+  shifu_arg_completion_set=true
+}
+
+_shifu_validate_flag() {
+  case "$1" in
+    -|--) _shifu_validation_error "invalid option flag, got '$1'" ;;
+    -*)
+      case "${1#-}" in
+        *[!a-zA-Z0-9._-]*) _shifu_validation_error "invalid character in option flag, got '$1'" ;;
+      esac
+      ;;
+    *) _shifu_validation_error "option flags must start with - or --, got '$1'" ;;
+  esac
+}
+
+_shifu_validate_name() {
+  case "$2" in
+    ''|[!a-zA-Z_]*|*[!a-zA-Z0-9_]*) _shifu_validation_error "$1" ;;
+  esac
+}
+
+_shifu_validate_var_name() {
+  _shifu_validate_name "invalid variable name '$1'" "$1"
+}
+
+_shifu_validate_help_flags() {
+  _shifu_set_for_looping shifu_help_flags_list shifu_help_flags
+  for shifu_help_flag in $shifu_help_flags_list; do
+    _shifu_validate_flag "$shifu_help_flag"
+  done
+}
+
+# error and debug helpers
+
 _shifu_error() {
-  printf '%s\n' "$1"
-  exit 1
+  echo "$1"
+  _shifu_help "$2" 1
 }
 
 _shifu_case_loop_error() {

@@ -9,11 +9,13 @@ The format is based on [keep a changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 * Options may now appear after remaining arguments (`shifu_cmd_args`), continuing to parse until only remaining arguments or the end-of-options delimiter (`--`) are left ([#75])
-* Repeatable required options: `shifu_cmd_optr` now supports `VAR...`, just like `shifu_cmd_optd`; each occurrence is collected into a list iterated with `shifu_itr_list`, at least one value is required, and combining `...` with `=ENV_VAR` is rejected
+* Repeatable required options: `shifu_cmd_optr` now supports `VAR...`, just like `shifu_cmd_optd`; each occurrence is collected into a list iterated with `shifu_itr_list`, at least one value is required, and combining `...` with `=ENV_VAR` is rejected ([#77])
+* `--shifu-validate`: validates a CLI's configuration without running commands, checking `shifu_help_flags`, command definitions, options, positional and remaining arguments, completions, and referenced functions. It collects and prints all errors to stderr and exits `1`, or prints nothing and exits `0` when valid ([#80])
 
 ### Changed
 
-* Option and help flags are now validated to start with `-` (not bare `-` or `--`) and contain only letters, digits, `.`, `_`, or `-`
+* Option and help flags are now validated to start with `-` (not bare `-` or `--`) and contain only letters, digits, `.`, `_`, or `-` ([#76])
+* Configuration checks that previously ran during normal CLI usage now only run with `--shifu-validate` ([#80])
 
 ## [0.2.2] - 2026-12-25
 
@@ -78,6 +80,9 @@ The format is based on [keep a changelog](https://keepachangelog.com/en/1.1.0/),
 [0.2.0]: https://github.com/Ultramann/shifu/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/Ultramann/shifu/releases/tag/v0.1.0
 
+[#80]: https://github.com/Ultramann/shifu/pull/80
+[#77]: https://github.com/Ultramann/shifu/pull/77
+[#76]: https://github.com/Ultramann/shifu/pull/76
 [#75]: https://github.com/Ultramann/shifu/pull/75
 [#69]: https://github.com/Ultramann/shifu/pull/69
 [#68]: https://github.com/Ultramann/shifu/pull/68
