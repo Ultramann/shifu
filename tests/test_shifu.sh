@@ -713,8 +713,8 @@ shifu_test_bad_positional_defer_arg_cmd() {
 }
 
 test_shifu_run_bad_positional_defer_arg_cmd() {
-  expected='Validation error(s) found:
-* Positional arguments can only be used in leaf commands'
+  expected='Validation error (1):
+* shifu_test_bad_positional_defer_arg_cmd: positional arguments can only be used in leaf commands'
   actual=$(shifu_run shifu_test_bad_positional_defer_arg_cmd --shifu-validate 2>&1)
   shifu_assert_non_zero exit_code $?
   shifu_assert_strings_equal error_message "$expected" "$actual"
@@ -728,8 +728,8 @@ shifu_test_bad_positional_eager_arg_cmd() {
 }
 
 test_shifu_run_bad_positional_eager_arg_cmd() {
-  expected='Validation error(s) found:
-* Positional arguments can only be used in leaf commands'
+  expected='Validation error (1):
+* shifu_test_bad_positional_eager_arg_cmd: positional arguments can only be used in leaf commands'
   actual=$(shifu_run shifu_test_bad_positional_eager_arg_cmd --shifu-validate 2>&1)
   shifu_assert_non_zero exit_code $?
   shifu_assert_strings_equal error_message "$expected" "$actual"
@@ -743,8 +743,8 @@ shifu_test_bad_missing_mode_cmd() {
 }
 
 test_shifu_run_bad_missing_mode() {
-  expected='Validation error(s) found:
-* Mode :eager: or :defer: required in non-leaf commands'
+  expected='Validation error (1):
+* shifu_test_bad_missing_mode_cmd: mode :eager: or :defer: required in non-leaf commands'
   actual=$(shifu_run shifu_test_bad_missing_mode_cmd --shifu-validate 2>&1)
   shifu_assert_non_zero exit_code $?
   shifu_assert_strings_equal error_message "$expected" "$actual"
@@ -758,8 +758,8 @@ shifu_test_bad_flag_format_cmd() {
 }
 
 test_shifu_run_bad_flag_format() {
-  expected='Validation error(s) found:
-* Option flags must start with - or --, got: oops'
+  expected="Validation error (1):
+* shifu_test_bad_flag_format_cmd: option flags must start with - or --, got 'oops'"
   actual=$(shifu_run shifu_test_bad_flag_format_cmd --shifu-validate 2>&1)
   shifu_assert_non_zero exit_code $?
   shifu_assert_strings_equal error_message "$expected" "$actual"
@@ -773,25 +773,25 @@ test_shifu_validate_flag_invalid() {
     shifu_assert_strings_equal error_message "$expected" "$actual"
   }
   shifu_parameterize_test run_test \
-  -- no_dash             "flag"           "Option flags must start with - or --, got: flag" \
-  -- bare_dash           "-"              "Invalid option flag: -" \
-  -- glob_question_mark  "-?"             "Invalid character in option flag: -?" \
-  -- glob_star           "--*"            "Invalid character in option flag: --*" \
-  -- glob_bracket        "--[flag-name]"  "Invalid character in option flag: --[flag-name]" \
-  -- case_pipe           "--flag|name"    "Invalid character in option flag: --flag|name" \
-  -- case_left_paren     "--flag(name"    "Invalid character in option flag: --flag(name" \
-  -- case_right_paren    "--flag)name"    "Invalid character in option flag: --flag)name" \
-  -- shell_dollar        '--flag$name'    'Invalid character in option flag: --flag$name' \
-  -- shell_quote         "--flag'name"    "Invalid character in option flag: --flag'name" \
-  -- shell_backslash     '--flag\name'    'Invalid character in option flag: --flag\name' \
-  -- shell_semicolon     "--flag;name"    "Invalid character in option flag: --flag;name" \
-  -- printf_percent      "--flag%name"    "Invalid character in option flag: --flag%name" \
-  -- equals              "--flag=name"    "Invalid character in option flag: --flag=name" \
-  -- space               "--flag name"    "Invalid character in option flag: --flag name"
+  -- no_dash             "flag"           "option flags must start with - or --, got 'flag'" \
+  -- bare_dash           "-"              "invalid option flag, got '-'" \
+  -- glob_question_mark  "-?"             "invalid character in option flag, got '-?'" \
+  -- glob_star           "--*"            "invalid character in option flag, got '--*'" \
+  -- glob_bracket        "--[flag-name]"  "invalid character in option flag, got '--[flag-name]'" \
+  -- case_pipe           "--flag|name"    "invalid character in option flag, got '--flag|name'" \
+  -- case_left_paren     "--flag(name"    "invalid character in option flag, got '--flag(name'" \
+  -- case_right_paren    "--flag)name"    "invalid character in option flag, got '--flag)name'" \
+  -- shell_dollar        '--flag$name'    'invalid character in option flag, got '\''--flag$name'\''' \
+  -- shell_quote         "--flag'name"    "invalid character in option flag, got '--flag'name'" \
+  -- shell_backslash     '--flag\name'    'invalid character in option flag, got '\''--flag\name'\''' \
+  -- shell_semicolon     "--flag;name"    "invalid character in option flag, got '--flag;name'" \
+  -- printf_percent      "--flag%name"    "invalid character in option flag, got '--flag%name'" \
+  -- equals              "--flag=name"    "invalid character in option flag, got '--flag=name'" \
+  -- space               "--flag name"    "invalid character in option flag, got '--flag name'"
 }
 
 test_shifu_validate_flag_bare_double_dash() {
-  expected="Invalid option flag: --"
+  expected="invalid option flag, got '--'"
   actual=$(_shifu_validate_flag "--" 2>&1)
   shifu_assert_non_zero exit_code $?
   shifu_assert_strings_equal error_message "$expected" "$actual"
@@ -1227,8 +1227,8 @@ shifu_test_bad_multiple_completions_single_arg_cmd() {
 }
 
 test_shifu_bad_multiple_cmd_args_complete_calls() {
-  expected='Validation error(s) found:
-* Can only add one completion per argument'
+  expected='Validation error (1):
+* shifu_test_bad_multiple_completions_single_arg_cmd: can only add one completion per argument'
   actual=$(shifu_run shifu_test_bad_multiple_completions_single_arg_cmd --shifu-validate 2>&1)
   shifu_assert_non_zero exit_code $?
   shifu_assert_strings_equal completion "$expected" "$actual"
@@ -1243,7 +1243,7 @@ test_shifu_validate_var_name() {
   }
   shifu_parameterize_test run_test \
   -- good_var  good_var  0  "" \
-  -- bad_var   bad-var   1  "Invalid variable name: bad-var"
+  -- bad_var   bad-var   1  "invalid variable name 'bad-var'"
 }
 
 test_shifu_case_loop_error() {
@@ -1357,14 +1357,14 @@ test_shifu_help_flags_validation() {
     shifu_test_params help_flags expected -- "$@"
     shifu_help_flags="$help_flags"
     actual=$(shifu_run shifu_test_root_cmd --shifu-validate 2>&1)
-    shifu_assert_strings_equal error_message "Validation error(s) found:
-* $expected" "$actual"
+    shifu_assert_strings_equal error_message "Validation error (1):
+* shifu_help_flags: $expected" "$actual"
   }
   shifu_parameterize_test run_test \
-  -- no_dash        "help"     "Option flags must start with - or --, got: help" \
-  -- glob_question  "-?"       "Invalid character in option flag: -?" \
-  -- glob_star      "--*"      "Invalid character in option flag: --*" \
-  -- glob_bracket   "--[abc]"  "Invalid character in option flag: --[abc]"
+  -- no_dash        "help"     "option flags must start with - or --, got 'help'" \
+  -- glob_question  "-?"       "invalid character in option flag, got '-?'" \
+  -- glob_star      "--*"      "invalid character in option flag, got '--*'" \
+  -- glob_bracket   "--[abc]"  "invalid character in option flag, got '--[abc]'"
 }
 
 test_shifu_itr_list_empty() {
@@ -1497,8 +1497,8 @@ shifu_test_list_optr_bad_var_cmd() {
 }
 
 test_shifu_run_optr_list_bad_var() {
-  expected='Validation error(s) found:
-* Invalid variable name: 1BAD'
+  expected="Validation error (1):
+* shifu_test_list_optr_bad_var_cmd: invalid variable name '1BAD'"
   actual=$(shifu_run shifu_test_list_optr_bad_var_cmd --shifu-validate 2>&1)
   shifu_assert_non_zero exit_code $?
   shifu_assert_strings_equal error_message "$expected" "$actual"
@@ -1713,8 +1713,8 @@ shifu_test_env_no_flag_cmd() {
 }
 
 test_shifu_env_no_flag_errors() {
-  expected='Validation error(s) found:
-* Option requires at least one flag'
+  expected='Validation error (1):
+* shifu_test_env_no_flag_cmd: option requires at least one flag'
   actual=$(shifu_run shifu_test_env_no_flag_cmd --shifu-validate 2>&1)
   shifu_assert_non_zero exit_code $?
   shifu_assert_strings_equal error "$expected" "$actual"
@@ -1809,8 +1809,8 @@ shifu_test_env_optr_list_cmd() {
 test_shifu_env_list_combo_errors() {
   run_test() {
     shifu_test_params cmd -- "$@"
-    expected='Validation error(s) found:
-* Cannot combine repeatable (...) with env-var fallback: LIST'
+    expected="Validation error (1):
+* $cmd: cannot combine repeatable (...) with env-var fallback 'LIST'"
     actual=$(shifu_run $cmd --shifu-validate 2>&1)
     shifu_assert_non_zero exit_code $?
     shifu_assert_strings_equal error "$expected" "$actual"
@@ -1896,7 +1896,7 @@ shifu_test_env_bad_name_cmd() {
 test_shifu_env_invalid_name_errors() {
   actual=$(shifu_run shifu_test_env_bad_name_cmd --shifu-validate 2>&1)
   shifu_assert_non_zero exit_code $?
-  shifu_assert_string_contains error "$actual" "Invalid environment variable name: =1BAD"
+  shifu_assert_string_contains error "$actual" "shifu_test_env_bad_name_cmd: invalid environment variable name '=1BAD'"
 }
 
 shifu_test_help_empty_default_cmd() {
@@ -2067,41 +2067,41 @@ test_shifu_validate_bad() {
   }
   shifu_parameterize_test run_test \
   -- missing_name shifu_test_validate_missing_name_cmd \
-       "Command shifu_test_validate_missing_name_cmd is missing shifu_cmd_name" \
+       "shifu_test_validate_missing_name_cmd: missing shifu_cmd_name" \
   -- missing_subs_and_func shifu_test_validate_missing_target_cmd \
-       "Command shifu_test_validate_missing_target_cmd must set exactly one of shifu_cmd_subs or shifu_cmd_func" \
+       "shifu_test_validate_missing_target_cmd: must set exactly one of shifu_cmd_subs or shifu_cmd_func" \
   -- both_subs_and_func shifu_test_validate_both_targets_cmd \
-       "Command shifu_test_validate_both_targets_cmd must set exactly one of shifu_cmd_subs or shifu_cmd_func" \
+       "shifu_test_validate_both_targets_cmd: must set exactly one of shifu_cmd_subs or shifu_cmd_func" \
   -- bad_subcmd shifu_test_validate_parent_with_bad_sub_cmd \
-       "Command shifu_test_validate_missing_name_cmd is missing shifu_cmd_name" \
+       "shifu_test_validate_missing_name_cmd: missing shifu_cmd_name" \
   -- duplicate_subcmd shifu_test_validate_dup_subs_cmd \
-       "Command shifu_test_validate_dup_subs_cmd has duplicate subcommand name: dup" \
+       "shifu_test_validate_dup_subs_cmd: has duplicate subcommand name 'dup'" \
   -- undefined_root shifu_test_validate_nope_cmd \
-       "Command shifu_test_validate_nope_cmd is undefined" \
+       "shifu_test_validate_nope_cmd: is undefined" \
   -- undefined_subcmd shifu_test_validate_missing_sub_cmd \
-       "Command shifu_test_validate_missing_sub_cmd references undefined subcommand: shifu_test_validate_nope_cmd" \
+       "shifu_test_validate_missing_sub_cmd: references undefined subcommand 'shifu_test_validate_nope_cmd'" \
   -- undefined_func shifu_test_validate_missing_func_cmd \
-       "Command shifu_test_validate_missing_func_cmd references undefined function: shifu_test_validate_nope_func" \
+       "shifu_test_validate_missing_func_cmd: references undefined function 'shifu_test_validate_nope_func'" \
   -- bad_flag shifu_test_validate_bad_flag_cmd \
-       "Option flags must start with - or --, got: flag" \
+       "shifu_test_validate_bad_flag_cmd: option flags must start with - or --, got 'flag'" \
   -- bad_env shifu_test_validate_bad_env_cmd \
-       "Invalid environment variable name: =1BAD" \
+       "shifu_test_validate_bad_env_cmd: invalid environment variable name '=1BAD'" \
   -- bad_var shifu_test_validate_bad_var_cmd \
-       "Invalid variable name: 1BAD" \
+       "shifu_test_validate_bad_var_cmd: invalid variable name '1BAD'" \
   -- nonleaf_no_scope shifu_test_validate_nonleaf_no_scope_cmd \
-       "Mode :eager: or :defer: required in non-leaf commands" \
+       "shifu_test_validate_nonleaf_no_scope_cmd: mode :eager: or :defer: required in non-leaf commands" \
   -- nonleaf_positional shifu_test_validate_nonleaf_positional_cmd \
-       "Positional arguments can only be used in leaf commands" \
+       "shifu_test_validate_nonleaf_positional_cmd: positional arguments can only be used in leaf commands" \
   -- bad_arg_order shifu_test_validate_bad_arg_order_cmd \
-       "No options after positional/remaining arguments: VAR" \
+       "shifu_test_validate_bad_arg_order_cmd: no options after positional/remaining arguments 'VAR'" \
   -- list_env shifu_test_validate_list_env_cmd \
-       "Cannot combine repeatable (...) with env-var fallback: LIST" \
+       "shifu_test_validate_list_env_cmd: cannot combine repeatable (...) with env-var fallback 'LIST'" \
   -- duplicate_comp shifu_test_validate_duplicate_comp_cmd \
-       "Can only add one completion per argument" \
+       "shifu_test_validate_duplicate_comp_cmd: can only add one completion per argument" \
   -- undefined_cptf shifu_test_validate_missing_cptf_cmd \
-       "Command shifu_test_validate_missing_cptf_cmd references undefined completion function: shifu_test_validate_nope_cptf" \
+       "shifu_test_validate_missing_cptf_cmd: undefined completion function 'shifu_test_validate_nope_cptf'" \
   -- space_in_name shifu_test_validate_space_name_cmd \
-       'Command shifu_test_validate_space_name_cmd has spaces in shifu_cmd_name: "bad name"'
+       "shifu_test_validate_space_name_cmd: shifu_cmd_name cannot contain spaces, got 'bad name'"
 }
 
 test_shifu_validate_error_goes_to_stderr() {
@@ -2111,10 +2111,10 @@ test_shifu_validate_error_goes_to_stderr() {
 }
 
 test_shifu_validate_multiple_errors() {
-  expected='Validation error(s) found:
-* Command shifu_test_validate_multiple_errors_cmd references undefined subcommand: shifu_test_validate_nope_cmd
-* Command shifu_test_validate_missing_name_cmd is missing shifu_cmd_name
-* Option flags must start with - or --, got: flag'
+  expected="Validation errors (3):
+* shifu_test_validate_multiple_errors_cmd: references undefined subcommand 'shifu_test_validate_nope_cmd'
+* shifu_test_validate_missing_name_cmd: missing shifu_cmd_name
+* shifu_test_validate_bad_flag_cmd: option flags must start with - or --, got 'flag'"
   actual=$(shifu_run shifu_test_validate_multiple_errors_cmd --shifu-validate 2>&1)
   shifu_assert_non_zero exit_code $?
   shifu_assert_strings_equal error_message "$expected" "$actual"

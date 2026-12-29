@@ -137,7 +137,7 @@ end-of-options delimiter"
   shifu_cmd_optb -v --verbose -- VERBOSE false true  "Verbose output"
   shifu_cmd_optb -f --force   -- FORCE   false true  "Force overwrite"
   shifu_cmd_optd -o --output  -- OUTPUT  stdout      "Output destination"
-  shifu_cmd_opto --color      -- COLOR   auto always "When to colorize output"
+  shifu_cmd_opto    --color   -- COLOR   auto always "When to colorize output"
   shifu_cmd_optr -n --name    -- NAME                "Run name"
   shifu_cmd_argr SOURCE "File to read"
   shifu_cmd_args "Extra files"
@@ -509,6 +509,7 @@ These instructions can also be found by running
 * [Completion functions](#completion-functions)
 * [Configuration](#configuration)
 * [Miscellaneous](#miscellaneous)
+* [Validation](#validation)
 
 ### Command runner
 
@@ -914,9 +915,9 @@ Shifu can check if your CLI is configured correctly according to its rules. Doin
 If the configuration is valid, it prints nothing and exits `0`. If any check fails, it collects and prints all errors to stderr and exits `1`:
 
 ```txt
-Validation error(s) found:
-* Command deploy_cmd is missing shifu_cmd_name
-* Option flags must start with - or --, got: verbose
+Validation errors (2):
+* deploy_cmd: missing shifu_cmd_name
+* status_cmd: option flags must start with - or --, got 'verbose'
 ```
 
 Validation checks:
