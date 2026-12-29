@@ -186,12 +186,12 @@ shifu_cmd_args() {
 
 shifu_cmd_vale() {
   [ ${shifu_mode:-0} -eq $shifu_mode_validate ] && { _shifu_validate_comp; return; }
-  _shifu_comp_case_arm "shifu_add_cpts $*"
+  _shifu_comp_case_arm "_shifu_comp_add $*"
 }
 
 shifu_cmd_valf() {
   [ ${shifu_mode:-0} -eq $shifu_mode_validate ] && { _shifu_validate_comp "$1"; return; }
-  _shifu_comp_case_arm "$1"
+  _shifu_comp_case_arm "_shifu_comp_add_fn $1"
 }
 
 shifu_cmd_valp() {
@@ -202,7 +202,7 @@ shifu_cmd_valp() {
     :glob:)  [ -z "${2:-}" ] && return; shifu_tmp_sentinel="SHIFU_COMP_PATH_GLOB:$2" ;;
     *) return ;;
   esac
-  _shifu_comp_case_arm "shifu_add_cpts \"$shifu_tmp_sentinel\""
+  _shifu_comp_case_arm "_shifu_comp_add \"$shifu_tmp_sentinel\""
 }
 
 shifu_list_delim='#=|=#'
@@ -227,10 +227,19 @@ shifu_bare_opt() {
   eval "[ \"\${_shifu_bare_$1:-}\" = true ]"
 }
 
-shifu_add_cpts() {
+_shifu_comp_add() {
   for completion in "$@"; do
     _shifu_list_append shifu_completions "$completion"
   done
+}
+
+_shifu_comp_add_fn() {
+  _shifu_valf_out="$($1)"
+  while IFS= read -r _shifu_valf_line || [ -n "$_shifu_valf_line" ]; do
+    [ -n "$_shifu_valf_line" ] && _shifu_list_append shifu_completions "$_shifu_valf_line"
+  done <<EOF
+$_shifu_valf_out
+EOF
 }
 
 shifu_less() {
@@ -250,7 +259,6 @@ shifu_less() {
   cmd_valp() { shifu_cmd_valp "$@"; }
   itr_list() { shifu_itr_list "$@"; }
   bare_opt() { shifu_bare_opt "$@"; }
-  add_cpts() { shifu_add_cpts "$@"; }
 }
 
 # helpers
@@ -533,7 +541,7 @@ _shifu_opt_build_comp_defer_parse() {
 }
 
 # Construct the completion case arm for the current option/arg. $1 is a command
-# fragment (e.g. shifu_add_cpts ... or a user fn) run when that arm is eval'd
+# fragment (e.g. _shifu_comp_add ... or _shifu_comp_add_fn fn) run when that arm is eval'd
 _shifu_comp_case_arm() {
   [ ${shifu_mode:-0} -ne $shifu_mode_args_comp ] && return
   if [ ${shifu_parse_stage:-0} -ge 2 ]; then

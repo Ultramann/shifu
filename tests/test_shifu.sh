@@ -120,19 +120,19 @@ no_op_cmd() {
 no_op() { :; }
 
 make_fake_option_completions() {
-  shifu_add_cpts flag option default
+  printf '%s\n' flag option default
 }
 
 make_fake_positional_completions() {
-  shifu_add_cpts positional arg two
+  printf '%s\n' positional arg two
 }
 
 make_fake_remaining_completions() {
-  shifu_add_cpts remaining args
+  printf '%s\n' remaining args
 }
 
 make_fake_sub_defer_threeompletions() {
-  shifu_add_cpts sub_defer_one sub_defer_two sub_defer_three
+  printf '%s\n' sub_defer_one sub_defer_two sub_defer_three
 }
 
 test_shifu_run_zero_args() {
