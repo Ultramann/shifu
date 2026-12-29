@@ -17,7 +17,7 @@ shifu_test_root_cmd() {
 
   shifu_cmd_optb :defer: -g --defer-bin -- DEFER_BIN false true "A test deferred binary arg"
   shifu_cmd_optd :defer: -G --defer-def -- DEFER_DEF defer_def "A test deferred default arg"
-  shifu_cmd_cpte defer_one defer_two defer_three
+  shifu_cmd_vale defer_one defer_two defer_three
 }
 
 shifu_test_sub_one_cmd() {
@@ -26,7 +26,7 @@ shifu_test_sub_one_cmd() {
   shifu_cmd_subs shifu_test_leaf_one_cmd shifu_test_leaf_two_cmd
 
   shifu_cmd_optd :defer: -S --sub-defer -- SUB_DEFER sub_defer "A test sub-one deferred arg"
-  shifu_cmd_cptf make_fake_sub_defer_threeompletions
+  shifu_cmd_valf make_fake_sub_defer_threeompletions
 }
 
 shifu_test_sub_two_cmd() {
@@ -35,7 +35,7 @@ shifu_test_sub_two_cmd() {
   shifu_cmd_subs shifu_test_leaf_three_cmd shifu_test_leaf_four_cmd
 
   shifu_cmd_optd :eager: -e --eager-test -- EAGER_TEST eager-test "A test eager arg"
-  shifu_cmd_cpte eager option test
+  shifu_cmd_vale eager option test
 }
 
 shifu_test_leaf_one_cmd() {
@@ -100,16 +100,16 @@ shifu_test_all_options_cmd() {
   shifu_cmd_opto --option-opto -- OPTION_OPTO def_opto bare_opto "optional value option help"
   shifu_cmd_optb -F --flag-option-bin -- FLAG_OPTION_BIN 0 1 "binary flag/option help"
   shifu_cmd_optr -A --flag-option-req -- FLAG_OPTION_REQ     "required flag/option help"
-  shifu_cmd_cpte flag option arg
+  shifu_cmd_vale flag option arg
   shifu_cmd_optd -D --flag-option-def -- FLAG_OPTION_DEF def_flag_opt \
                                     "default argument flag/option help"
-  shifu_cmd_cptf make_fake_option_completions
+  shifu_cmd_valf make_fake_option_completions
   shifu_cmd_argr POSITIONAL_ARG_1 "positional argument one help"
-  shifu_cmd_cpte positional arg one
+  shifu_cmd_vale positional arg one
   shifu_cmd_argr POSITIONAL_ARG_2 "positional argument two help"
-  shifu_cmd_cptf make_fake_positional_completions
+  shifu_cmd_valf make_fake_positional_completions
   shifu_cmd_args "remaining arguments help"
-  shifu_cmd_cptf make_fake_remaining_completions
+  shifu_cmd_valf make_fake_remaining_completions
 }
 
 no_op_cmd() {
@@ -1113,58 +1113,58 @@ shifu_test_path_files_cmd() {
   shifu_cmd_name path-files
   shifu_cmd_func no_op
   shifu_cmd_optd -f --file -- FILE_ARG file_default "File argument"
-  shifu_cmd_cptp :files:
+  shifu_cmd_valp :files:
   shifu_cmd_argr PATH_ARG "Path argument"
-  shifu_cmd_cptp :files:
+  shifu_cmd_valp :files:
 }
 
 shifu_test_path_dirs_cmd() {
   shifu_cmd_name path-dirs
   shifu_cmd_func no_op
   shifu_cmd_optd -d --dir -- DIR_ARG dir_default "Directory argument"
-  shifu_cmd_cptp :dirs:
+  shifu_cmd_valp :dirs:
 }
 
 shifu_test_path_glob_cmd() {
   shifu_cmd_name path-glob
   shifu_cmd_func no_op
   shifu_cmd_optd -g --glob -- GLOB_ARG glob_default "Glob argument"
-  shifu_cmd_cptp :glob: "*.txt"
+  shifu_cmd_valp :glob: "*.txt"
 }
 
 shifu_test_path_glob_no_pattern_cmd() {
   shifu_cmd_name path-glob-no-pattern
   shifu_cmd_func no_op
   shifu_cmd_optd -g --glob -- GLOB_ARG glob_default "Glob argument"
-  shifu_cmd_cptp :glob:
+  shifu_cmd_valp :glob:
 }
 
 shifu_test_defer_path_files_cmd() {
   shifu_cmd_name defer-path-files
   shifu_cmd_subs shifu_test_leaf_one_cmd
   shifu_cmd_optd :defer: -c --config -- CONFIG config_default "Config file"
-  shifu_cmd_cptp :files:
+  shifu_cmd_valp :files:
 }
 
 shifu_test_defer_path_dirs_cmd() {
   shifu_cmd_name defer-path-dirs
   shifu_cmd_subs shifu_test_leaf_one_cmd
   shifu_cmd_optd :defer: -d --dir -- DIR_ARG dir_default "Directory argument"
-  shifu_cmd_cptp :dirs:
+  shifu_cmd_valp :dirs:
 }
 
 shifu_test_defer_path_glob_cmd() {
   shifu_cmd_name defer-path-glob
   shifu_cmd_subs shifu_test_leaf_one_cmd
   shifu_cmd_optd :defer: -g --glob -- GLOB_ARG glob_default "Glob argument"
-  shifu_cmd_cptp :glob: "*.txt"
+  shifu_cmd_valp :glob: "*.txt"
 }
 
 shifu_test_defer_path_glob_no_pattern_cmd() {
   shifu_cmd_name defer-path-glob-no-pattern
   shifu_cmd_subs shifu_test_leaf_one_cmd
   shifu_cmd_optd :defer: -g --glob -- GLOB_ARG glob_default "Glob argument"
-  shifu_cmd_cptp :glob:
+  shifu_cmd_valp :glob:
 }
 
 shifu_test_eager_bin_cmd() {
@@ -1181,7 +1181,7 @@ shifu_test_eager_root_cmd() {
   shifu_cmd_subs shifu_test_sub_multi_eager_cmd shifu_test_leaf_three_cmd
 
   shifu_cmd_optd :eager: -r --eager-root -- EAGER_ROOT eager_root "A test eager root option"
-  shifu_cmd_cpte root_one root_two root_three
+  shifu_cmd_vale root_one root_two root_three
 }
 
 shifu_test_sub_multi_eager_cmd() {
@@ -1192,7 +1192,7 @@ shifu_test_sub_multi_eager_cmd() {
   shifu_cmd_optb :eager: -b --bin-opt -- BIN_OPT false true "A test eager binary option"
   shifu_cmd_optb :eager: -c --alt-opt -- ALT_OPT false true "A second test eager binary option"
   shifu_cmd_optd :eager: -d --def-opt -- DEF_OPT default "A test eager default option"
-  shifu_cmd_cpte data_one data_two data_three
+  shifu_cmd_vale data_one data_two data_three
 }
 
 
@@ -1222,8 +1222,8 @@ shifu_test_bad_multiple_completions_single_arg_cmd() {
   shifu_cmd_func no_op
 
   shifu_cmd_argr positional "Bad help"
-  shifu_cmd_cpte one two
-  shifu_cmd_cptf make_fake_positional_completions
+  shifu_cmd_vale one two
+  shifu_cmd_valf make_fake_positional_completions
 }
 
 test_shifu_bad_multiple_cmd_args_complete_calls() {
@@ -1593,7 +1593,7 @@ shifu_test_bundle_cmd() {
   shifu_cmd_opto -g -- GREEDY_OPT none :greedy: "greedy opto"
   shifu_cmd_opto -s -- STRICT_OPT none :strict: "strict opto"
   shifu_cmd_argr POS_ONE "positional"
-  shifu_cmd_cpte one two three
+  shifu_cmd_vale one two three
   shifu_cmd_args "remaining"
 }
 
@@ -1854,7 +1854,7 @@ shifu_test_env_help_leaf_cmd() {
   shifu_cmd_optr -t --token =TOKEN =GH_TOKEN -- TOKEN "Auth token"
   shifu_cmd_opto -c --color =COLORIZE -- COLOR auto always "Colorize output"
   shifu_cmd_argr TARGET "target positional"
-  shifu_cmd_cpte one two
+  shifu_cmd_vale one two
 }
 
 test_shifu_env_help() {
@@ -2025,15 +2025,15 @@ shifu_test_validate_duplicate_comp_cmd() {
   shifu_cmd_name duplicate-comp
   shifu_cmd_func no_op
   shifu_cmd_optd -f -- VAR default "duplicate comp"
-  shifu_cmd_cpte a b
-  shifu_cmd_cpte c d
+  shifu_cmd_vale a b
+  shifu_cmd_vale c d
 }
 
 shifu_test_validate_missing_cptf_cmd() {
   shifu_cmd_name missing-cptf
   shifu_cmd_func no_op
   shifu_cmd_optd -f -- VAR default "missing cptf"
-  shifu_cmd_cptf shifu_test_validate_nope_cptf
+  shifu_cmd_valf shifu_test_validate_nope_cptf
 }
 
 shifu_test_validate_space_name_cmd() {

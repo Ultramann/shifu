@@ -184,17 +184,17 @@ shifu_cmd_args() {
   _shifu_cmd_args "$@"
 }
 
-shifu_cmd_cpte() {
+shifu_cmd_vale() {
   [ ${shifu_mode:-0} -eq $shifu_mode_validate ] && { _shifu_validate_comp; return; }
   _shifu_comp_case_arm "shifu_add_cpts $*"
 }
 
-shifu_cmd_cptf() {
+shifu_cmd_valf() {
   [ ${shifu_mode:-0} -eq $shifu_mode_validate ] && { _shifu_validate_comp "$1"; return; }
   _shifu_comp_case_arm "$1"
 }
 
-shifu_cmd_cptp() {
+shifu_cmd_valp() {
   [ ${shifu_mode:-0} -eq $shifu_mode_validate ] && { _shifu_validate_comp; return; }
   case ${1:-} in
     :files:) shifu_tmp_sentinel=SHIFU_COMP_PATH_FILES ;;
@@ -245,9 +245,9 @@ shifu_less() {
   cmd_optr() { shifu_cmd_optr "$@"; }
   cmd_argr() { shifu_cmd_argr "$@"; }
   cmd_args() { shifu_cmd_args "$@"; }
-  cmd_cpte() { shifu_cmd_cpte "$@"; }
-  cmd_cptf() { shifu_cmd_cptf "$@"; }
-  cmd_cptp() { shifu_cmd_cptp "$@"; }
+  cmd_vale() { shifu_cmd_vale "$@"; }
+  cmd_valf() { shifu_cmd_valf "$@"; }
+  cmd_valp() { shifu_cmd_valp "$@"; }
   itr_list() { shifu_itr_list "$@"; }
   bare_opt() { shifu_bare_opt "$@"; }
   add_cpts() { shifu_add_cpts "$@"; }
