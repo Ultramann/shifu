@@ -67,6 +67,10 @@
 #   shifu_less
 #     define unprefixed aliases (cmd_name, cmd_optb, ...) for terser scripts
 #
+# Validation
+#   --shifu-validate
+#     pass to CLI to check configuration without running commands
+#
 # Example
 #   #! /bin/sh
 #   . "${0%/*}"/shifu || exit 1
