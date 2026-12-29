@@ -110,9 +110,9 @@ Shifu parses command line arguments into shell variables for the target function
 
 | Type                  | Description                                                     | Example               |
 | --------------------- | --------------------------------------------------------------- | --------------------- |
-| Binary flag           | Sets to one value when the flag is present, another when absent | `-v`                  |
+| Binary flag           | Sets to one value when the flag is present, another when absent | `--verbose`           |
 | Option with default   | Value set from the option using a default when omitted          | `-o file`             |
-| Optional-value option | Optional value: the flag may take a value or be bare            | `--color[(=\| )auto]` |
+| Optional-value option | Optional value: the flag may take a value or be bare            | `--color auto`        |
 | Required option       | Value set from the option that must be provided                 | `-n name`             |
 | Positional argument   | Value set by position rather than an option                     | `file`                |
 | Remaining arguments   | Any extra arguments, collected for the function                 | `a b c`               |
@@ -774,10 +774,6 @@ Rules:
 1. Generated help lists the environment variable names in declaration order on an `Env Var:` line
 1. Required options (`shifu_cmd_optr`) have no default and still error if neither the flag nor an environment variable is set
 1. Not supported on `shifu_cmd_optb`, `shifu_cmd_argr`, or `shifu_cmd_args`
-1. Configuration errors
-   1. Declaring only `=ENV_VAR` tokens without at least one `-`/`--` flag
-   1. Invalid shell identifier used for `ENV_VAR`
-   1. Combining `=ENV_VAR` with repeatable (`...`) flags
 
 ##### Positional and remaining argument declaration rules
 
@@ -906,3 +902,43 @@ Shifu has a few variables that can be set after sourcing to change default behav
     cmd_func cli_func
   }
   ```
+
+### Validation
+
+Shifu can check if your CLI is configured correctly according to its rules. Doing so will ensure your CLI users will not encounter cryptic or confusing error messages due to a CLI misconfiguration.
+
+```sh
+<your-cli> --shifu-validate
+```
+
+If the configuration is valid, it prints nothing and exits `0`. If any check fails, it collects and prints all errors to stderr and exits `1`:
+
+```txt
+Validation error(s) found:
+* Command deploy_cmd is missing shifu_cmd_name
+* Option flags must start with - or --, got: verbose
+```
+
+Validation checks:
+
+* Command definition functions: `shifu_cmd_name`, `shifu_cmd_subs`, `shifu_cmd_func`
+  * Root command, `shifu_cmd_subs`, and `shifu_cmd_func` must be defined functions
+  * `shifu_cmd_name` must be set and contain no spaces
+  * Set exactly one of `shifu_cmd_subs` or `shifu_cmd_func`
+  * No duplicate `shifu_cmd_name` values for the same parent command
+* Options: `shifu_cmd_opt*`
+  * Parent commands must specify `:eager:` or `:defer:`
+  * At least one flag is required; flags must start with `-` (not bare `-` or `--`) and contain only letters, digits, `.`, `_`, or `-`
+  * `=ENV_VAR` and option variable names must be valid shell identifiers
+  * Declare options before positional or remaining arguments
+  * Repeatable (`...`) options cannot be combined with `=ENV_VAR`
+* Positional and remaining arguments: `shifu_cmd_argr`, `shifu_cmd_args`
+  * Only allowed in leaf commands
+  * `shifu_cmd_argr` variable names must be valid shell identifiers
+  * No arguments after `shifu_cmd_args`
+  * `shifu_cmd_args` can only be declared once
+* Completion functions: `shifu_cmd_cpt*`
+  * Only one completion per option or argument
+  * `shifu_cmd_cptf` must be a defined function
+* Help flags: `shifu_help_flags`
+  * Follow the same rules as option flags
