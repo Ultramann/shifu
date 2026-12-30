@@ -632,8 +632,9 @@ Subcommands
 Options
   -e, --eager-test [EAGER_TEST]
     A test eager arg
-    Default: eager-test
     Env Var: EAGER_TEST_ENV
+    Default: eager-test
+    Allowed: eager, option, test
   -h, --help
     Show this help'
   )"
@@ -659,8 +660,9 @@ Subcommands
 Options
   -e, --eager-test [EAGER_TEST]
     A test eager arg
-    Default: eager-test
     Env Var: EAGER_TEST_ENV
+    Default: eager-test
+    Allowed: eager, option, test
   -h, --help
     Show this help'
   )"
@@ -827,6 +829,7 @@ Usage
 Arguments
   POSITIONAL_ARG_1
     positional argument one help
+    Allowed: positional, arg, one
   POSITIONAL_ARG_2
     positional argument two help
   REMAINING
@@ -860,6 +863,7 @@ Options
   -A, --flag-option-req FLAG_OPTION_REQ
     required flag/option help
     Required
+    Allowed: flag, option, arg
   -D, --flag-option-def [FLAG_OPTION_DEF]
     default argument flag/option help
     Default: def_flag_opt
@@ -905,8 +909,9 @@ Options
     Default: false, set: true
   -G, --defer-def [DEFER_DEF]
     A test deferred default arg
-    Default: defer_def
     Env Var: DEFER_DEF_ENV
+    Default: defer_def
+    Allowed: defer_one, defer_two, defer_three
   -h, --help
     Show this help'
   actual=$(shifu_run shifu_test_root_cmd sub-two leaf-three -h 2>&1)
@@ -1862,17 +1867,19 @@ shifu_test_env_help_leaf_cmd() {
 test_shifu_env_help() {
   actual=$(shifu_run shifu_test_env_help_cmd leaf --help 2>&1)
   shifu_assert_string_contains help_defer "$actual" 'Deferred host
-    Default: gh.example
-    Env Var: GLOBAL_HOST'
+    Env Var: GLOBAL_HOST
+    Default: gh.example'
   shifu_assert_string_contains help_optd "$actual" 'GitHub host
-    Default: github.com
-    Env Var: GH_HOST'
+    Env Var: GH_HOST
+    Default: github.com'
   shifu_assert_string_contains help_optr "$actual" 'Auth token
     Required
     Env Var: TOKEN, GH_TOKEN'
   shifu_assert_string_contains help_opto "$actual" 'Colorize output
-    Default: auto
-    Env Var: COLORIZE'
+    Env Var: COLORIZE
+    Default: auto'
+  shifu_assert_string_contains help_argr "$actual" 'target positional
+    Allowed: one, two'
 }
 
 test_shifu_env_comp_names_exclude_env() {
@@ -2151,7 +2158,7 @@ shifu_test_vale_opts_cmd() {
   shifu_cmd_optd -e --env =ENV_VAL -- ENV bad_default "environment"
   shifu_cmd_vale dev staging prod
   shifu_cmd_optd -t --tag -- TAG... bad_default "tags"
-  shifu_cmd_vale alpha beta gamma
+  shifu_cmd_vale one two three
   shifu_cmd_opto -c --color =COLOR_ENV -- COLOR bad_default always "literal opto"
   shifu_cmd_vale auto always never
   shifu_cmd_opto -m --mode -- MODE bad_default :greedy: "greedy opto"
@@ -2189,10 +2196,10 @@ test_shifu_vale_opts_valid() {
   shifu_parameterize_test run_test \
   -- defaults_and_bare "-r admin -g core -c -m -s" \
        "bad_default|bad_default|always|bad_default|bad_default|admin|core|none|none" \
-  -- explicit_valid    "-e prod -t alpha -t beta -c=never -m fast -s=on -r user -g core -g ops --plain anything" \
-       "prod|bad_default,alpha,beta|never|fast|on|user|core,ops|none|anything" \
-  -- equals_form       "--env=staging --role=admin --group=ops --tag=gamma --mode=slow" \
-       "staging|bad_default,gamma|bad_default|slow|bad_default|admin|ops|none|none"
+  -- explicit_valid    "-e prod -t one -t two -c=never -m fast -s=on -r user -g core -g ops --plain anything" \
+       "prod|bad_default,one,two|never|fast|on|user|core,ops|none|anything" \
+  -- equals_form       "--env=staging --role=admin --group=ops --tag=three --mode=slow" \
+       "staging|bad_default,three|bad_default|slow|bad_default|admin|ops|none|none"
 }
 
 test_shifu_vale_space_value() {
@@ -2222,8 +2229,8 @@ test_shifu_vale_opts_invalid() {
        "Invalid -e/--env value: 'local' (allowed: dev, staging, prod)" \
   -- optd_empty     "-r admin -g core --env=" \
        "Invalid -e/--env value: '' (allowed: dev, staging, prod)" \
-  -- optd_list_2nd  "-r admin -g core -t alpha -t delta" \
-       "Invalid -t/--tag value: 'delta' (allowed: alpha, beta, gamma)" \
+  -- optd_list_2nd  "-r admin -g core -t one -t four" \
+       "Invalid -t/--tag value: 'four' (allowed: one, two, three)" \
   -- opto_lit_eq    "-r admin -g core -c=blue" \
        "Invalid -c/--color value: 'blue' (allowed: auto, always, never)" \
   -- opto_greedy    "-r admin -g core -m turbo" \
@@ -2292,10 +2299,8 @@ shifu_test_valf_envs() {
 }
 
 shifu_test_valf_tags() {
-  if [ -n "${shifu_valf_count_file:-}" ]; then
-    printf 'x\n' >> "$shifu_valf_count_file"
-  fi
-  printf '%s\n' alpha beta gamma
+  [ -n "${shifu_valf_trace:-}" ] && printf 'valf_called\n' >&2
+  printf '%s\n' one two three
 }
 
 shifu_test_valf_phrases() {
@@ -2362,9 +2367,9 @@ test_shifu_valf_valid() {
   shifu_assert_zero exit_code $?
   shifu_assert_strings_equal defaults "bad_default||always|bad_default|admin|none|start|" "$valf_result"
 
-  shifu_run shifu_test_valf_opts_cmd -e staging -t alpha -t beta -c=never -m fast -r user --phrase "foo bar" stop dry-run verbose
+  shifu_run shifu_test_valf_opts_cmd -e staging -t one -t two -c=never -m fast -r user --phrase "foo bar" stop dry-run verbose
   shifu_assert_zero exit_code $?
-  shifu_assert_strings_equal explicit "staging|alpha,beta|never|fast|user|foo bar|stop|[dry-run] [verbose]" "$valf_result"
+  shifu_assert_strings_equal explicit "staging|one,two|never|fast|user|foo bar|stop|[dry-run] [verbose]" "$valf_result"
 }
 
 test_shifu_valf_invalid() {
@@ -2382,8 +2387,8 @@ test_shifu_valf_invalid() {
        "Invalid -e/--env value: 'local' (allowed: dev, staging, prod)" \
   -- optd_blank_rejected     "-r admin --env= start" \
        "Invalid -e/--env value: '' (allowed: dev, staging, prod)" \
-  -- optd_list_2nd           "-r admin -t alpha -t delta start" \
-       "Invalid -t/--tag value: 'delta' (allowed: alpha, beta, gamma)" \
+  -- optd_list_2nd           "-r admin -t one -t four start" \
+       "Invalid -t/--tag value: 'four' (allowed: one, two, three)" \
   -- opto_lit_eq             "-r admin -c=blue start" \
        "Invalid -c/--color value: 'blue' (allowed: auto, always, never)" \
   -- opto_greedy             "-r admin -m turbo start" \
@@ -2400,14 +2405,11 @@ test_shifu_valf_invalid() {
        "Invalid REMAINING value: 'quiet' (allowed: dry-run, verbose)"
 }
 
-test_shifu_valf_cached_once_per_run() {
-  shifu_valf_count_file=$(mktemp)
-  shifu_run shifu_test_valf_opts_cmd -r admin -t alpha -t beta -t gamma start
+test_shifu_valf_cached() {
+  shifu_valf_trace=1
+  stderr=$(shifu_run shifu_test_valf_opts_cmd -r admin -t one -t two -t three start 2>&1 >/dev/null)
   shifu_assert_zero exit_code $?
-  shifu_valf_calls=$(wc -l < "$shifu_valf_count_file" | tr -d ' ')
-  rm -f "$shifu_valf_count_file"
-  unset shifu_valf_count_file
-  shifu_assert_equal calls 1 "$shifu_valf_calls"
+  shifu_assert_strings_equal calls "valf_called" "$stderr"
 }
 
 test_shifu_val_defer_and_bundle() {
@@ -2435,10 +2437,10 @@ test_shifu_val_defer_and_bundle() {
        "Invalid -G/--defer-def value: 'local' (allowed: defer_one, defer_two, defer_three)" \
   -- defer_vale_bundle  shifu_test_root_cmd       "sub-one leaf-one -gGlocal" \
        "Invalid -G/--defer-def value: 'local' (allowed: defer_one, defer_two, defer_three)" \
-  -- defer_valf_space   shifu_test_root_cmd       "sub-one leaf-one -S delta" \
-       "Invalid -S/--sub-defer value: 'delta' (allowed: sub_defer_one, sub_defer_two, sub_defer_three)" \
-  -- defer_valf_eq      shifu_test_root_cmd       "sub-one leaf-one --sub-defer=delta" \
-       "Invalid -S/--sub-defer value: 'delta' (allowed: sub_defer_one, sub_defer_two, sub_defer_three)" \
+  -- defer_valf_space   shifu_test_root_cmd       "sub-one leaf-one -S four" \
+       "Invalid -S/--sub-defer value: 'four' (allowed: sub_defer_one, sub_defer_two, sub_defer_three)" \
+  -- defer_valf_eq      shifu_test_root_cmd       "sub-one leaf-one --sub-defer=four" \
+       "Invalid -S/--sub-defer value: 'four' (allowed: sub_defer_one, sub_defer_two, sub_defer_three)" \
   -- eager_vale         shifu_test_root_cmd       "sub-two -e apac leaf-three" \
        "Invalid -e/--eager-test value: 'apac' (allowed: eager, option, test)" \
   -- attached_vale      shifu_test_vale_opts_cmd  "-r admin -g core -estage" \
@@ -2497,8 +2499,8 @@ test_shifu_val_env_invalid() {
        "Invalid -G/--defer-def value: 'local' (allowed: defer_one, defer_two, defer_three)" \
   -- root_empty_env  "DEFER_DEF_ENV="       shifu_test_root_cmd       "sub-one leaf-one" \
        "Invalid -G/--defer-def value: '' (allowed: defer_one, defer_two, defer_three)" \
-  -- sub_defer_valf  "SUB_DEFER_ENV=delta"  shifu_test_root_cmd       "sub-one leaf-one" \
-       "Invalid -S/--sub-defer value: 'delta' (allowed: sub_defer_one, sub_defer_two, sub_defer_three)" \
+  -- sub_defer_valf  "SUB_DEFER_ENV=four"   shifu_test_root_cmd       "sub-one leaf-one" \
+       "Invalid -S/--sub-defer value: 'four' (allowed: sub_defer_one, sub_defer_two, sub_defer_three)" \
   -- eager_env       "EAGER_TEST_ENV=apac"  shifu_test_root_cmd       "sub-two unknown" \
        "Invalid -e/--eager-test value: 'apac' (allowed: eager, option, test)" \
   -- leaf_optd_env   "ENV_VAL=local"        shifu_test_vale_opts_cmd  "-r admin -g core" \
@@ -2509,6 +2511,22 @@ test_shifu_val_env_invalid() {
        "Invalid -r/--role value: 'guest' (allowed: admin, user)" \
   -- leaf_optr_env2  "ROLE2_ENV=guest"      shifu_test_valf_opts_cmd  "start" \
        "Invalid -r/--role value: 'guest' (allowed: admin, user)"
+}
+
+test_shifu_val_help() {
+  shifu_valf_trace=1
+  actual=$(shifu_run shifu_test_valf_opts_cmd --help 2>&1)
+  shifu_assert_zero exit_code $?
+  shifu_assert_string_not_contains valf_not_called "$actual" "valf_called"
+
+  actual=$(shifu_run shifu_test_vale_pos_cmd --help 2>&1)
+  shifu_assert_zero exit_code $?
+  shifu_assert_string_contains help_pos "$actual" 'ACTION
+    action
+    Allowed: start, stop, restart'
+  shifu_assert_string_contains help_rem "$actual" 'REMAINING
+    extras
+    Allowed: dry-run, verbose'
 }
 
 # Testing utilities
