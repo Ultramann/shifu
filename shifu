@@ -346,6 +346,7 @@ _shifu_run() {
   _shifu_load_cur_cmd "$1"
   shifu_cmd="$1"; shift
   shifu_required_variables=""
+  shifu_env_val_vars=""
   shifu_defer_short_bin=""
   shifu_defer_short_val=""
   while [ $# -ne 0 -a -n "${shifu_cmd_subs:-}" ]; do
@@ -377,6 +378,7 @@ _shifu_parse_args() {
   shifu_arg_stmt=""
   shifu_parse_eager="$1"; shifu_cmd="$2"; shift 2
   [ "$shifu_parse_eager" = true ] && shifu_required_variables_eager=""
+  [ "$shifu_parse_eager" = true ] && shifu_env_val_vars_eager=""
   shifu_required_positionals=""
   _shifu_case_open
   _shifu_case_inline_deferred
@@ -397,6 +399,14 @@ _shifu_parse_args() {
     _shifu_unparsed=$(($# - _shifu_remaining_count))
     [ $_shifu_unparsed -eq $_shifu_n_args ] && _shifu_case_loop_error
     _shifu_n_args=$_shifu_unparsed
+  done
+  if [ "$shifu_parse_eager" = true ]; then
+    _shifu_set_for_looping shifu_env_vars shifu_env_val_vars_eager
+  else
+    _shifu_set_for_looping shifu_env_vars shifu_env_val_vars
+  fi
+  for shifu_env_var in $shifu_env_vars; do
+    eval "[ \"\${_shifu_set_${shifu_env_var}:-}\" = true ] || _shifu_check_val $shifu_env_var \"\$$shifu_env_var\""
   done
   if [ "$shifu_parse_eager" = true ]; then
     _shifu_set_for_looping shifu_req_variables shifu_required_variables_eager
@@ -441,6 +451,10 @@ _shifu_ack_arg() {
 
 _shifu_mark_bare() {
   eval "_shifu_bare_$1=true"
+}
+
+_shifu_mark_set() {
+  eval "_shifu_set_$1=true"
 }
 
 _shifu_clear_cmd_vars() {
@@ -1263,7 +1277,7 @@ _shifu_case_arm_flag() {
 
 _shifu_case_arm_value() {
   _shifu_case_require_value
-  _shifu_case_write " _shifu_check_val $1 \"\$2\"; $1=\$2; shift 2; _shifu_ack_arg 2 ;;"
+  _shifu_case_write " _shifu_check_val $1 \"\$2\"; $1=\$2; _shifu_mark_set $1; shift 2; _shifu_ack_arg 2 ;;"
   _shifu_case_arm_equals value "$1"
 }
 
@@ -1274,17 +1288,17 @@ _shifu_case_arm_append() {
 }
 
 _shifu_case_arm_opto_literal() {
-  _shifu_case_write ") $1=$2; _shifu_mark_bare $1; shift; _shifu_ack_arg ;;"
+  _shifu_case_write ") $1=$2; _shifu_mark_bare $1; _shifu_mark_set $1; shift; _shifu_ack_arg ;;"
   _shifu_case_arm_equals value "$1"
 }
 
 _shifu_case_arm_opto_greedy() {
-  _shifu_case_write ") if [ \$((\$# - _shifu_remaining_count)) -ge 2 ] && case \$2 in -*) false ;; *) true ;; esac; then _shifu_check_val $1 \"\$2\"; $1=\$2; shift 2; _shifu_ack_arg 2; else _shifu_mark_bare $1; shift; _shifu_ack_arg; fi ;;"
+  _shifu_case_write ") if [ \$((\$# - _shifu_remaining_count)) -ge 2 ] && case \$2 in -*) false ;; *) true ;; esac; then _shifu_check_val $1 \"\$2\"; $1=\$2; shift 2; _shifu_ack_arg 2; else _shifu_mark_bare $1; shift; _shifu_ack_arg; fi; _shifu_mark_set $1 ;;"
   _shifu_case_arm_equals value "$1"
 }
 
 _shifu_case_arm_opto_strict() {
-  _shifu_case_write ") _shifu_mark_bare $1; shift; _shifu_ack_arg ;;"
+  _shifu_case_write ") _shifu_mark_bare $1; _shifu_mark_set $1; shift; _shifu_ack_arg ;;"
   _shifu_case_arm_equals value "$1"
 }
 
@@ -1321,7 +1335,7 @@ _shifu_case_arm_equals() {
   if [ "$1" = append ]; then
     shifu_eq_body="_shifu_check_val $2 \"\${1#*=}\"; _shifu_append_list ${2}_LIST \"\${1#*=}\""
   else
-    shifu_eq_body="_shifu_check_val $2 \"\${1#*=}\"; $2=\${1#*=}"
+    shifu_eq_body="_shifu_check_val $2 \"\${1#*=}\"; $2=\${1#*=}; _shifu_mark_set $2"
   fi
   _shifu_set_for_looping shifu_eq_list shifu_eq_saved_args
   for shifu_eq_flag in $shifu_eq_list; do
@@ -1340,6 +1354,7 @@ _shifu_case_arm_equals() {
 #   _shifu_var_list <name> <first>          seed a repeatable (list) var
 #   _shifu_var_env_default <name> <value>   set a var from env if set, else default
 #   _shifu_var_env_seed <name>              set a var from env if set, else leave unset
+#   _shifu_var_env_set <name>               set a var from $shifu_env_val and queue for validation
 
 _shifu_var_default() {
   _shifu_var_set "$1" "$2"
@@ -1364,7 +1379,7 @@ _shifu_var_list() {
 
 _shifu_var_env_default() {
   if _shifu_resolve_env; then
-    _shifu_var_set "$1" "$shifu_env_val"
+    _shifu_var_env_set "$1"
   else
     _shifu_var_set "$1" "$2"
   fi
@@ -1372,7 +1387,17 @@ _shifu_var_env_default() {
 
 _shifu_var_env_seed() {
   if _shifu_resolve_env; then
-    _shifu_var_set "$1" "$shifu_env_val"
+    _shifu_var_env_set "$1"
+  fi
+}
+
+_shifu_var_env_set() {
+  _shifu_var_set "$1" "$shifu_env_val"
+  eval "_shifu_set_$1="
+  if [ "$shifu_parse_eager" = true ] && [ "$shifu_arg_scope" = eager ]; then
+    _shifu_list_append shifu_env_val_vars_eager "$1"
+  else
+    _shifu_list_append shifu_env_val_vars "$1"
   fi
 }
 

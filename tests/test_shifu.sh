@@ -16,7 +16,7 @@ shifu_test_root_cmd() {
   shifu_cmd_subs shifu_test_sub_one_cmd shifu_test_sub_two_cmd
 
   shifu_cmd_optb :defer: -g --defer-bin -- DEFER_BIN false true "A test deferred binary arg"
-  shifu_cmd_optd :defer: -G --defer-def -- DEFER_DEF defer_def "A test deferred default arg"
+  shifu_cmd_optd :defer: -G --defer-def =DEFER_DEF_ENV -- DEFER_DEF defer_def "A test deferred default arg"
   shifu_cmd_vale defer_one defer_two defer_three
 }
 
@@ -25,7 +25,7 @@ shifu_test_sub_one_cmd() {
   shifu_cmd_help "Test sub one cmd help"
   shifu_cmd_subs shifu_test_leaf_one_cmd shifu_test_leaf_two_cmd
 
-  shifu_cmd_optd :defer: -S --sub-defer -- SUB_DEFER sub_defer "A test sub-one deferred arg"
+  shifu_cmd_optd :defer: -S --sub-defer =SUB_DEFER_ENV -- SUB_DEFER sub_defer "A test sub-one deferred arg"
   shifu_cmd_valf make_fake_sub_defer_threeompletions
 }
 
@@ -34,7 +34,7 @@ shifu_test_sub_two_cmd() {
   shifu_cmd_help "Test sub two cmd help"
   shifu_cmd_subs shifu_test_leaf_three_cmd shifu_test_leaf_four_cmd
 
-  shifu_cmd_optd :eager: -e --eager-test -- EAGER_TEST eager-test "A test eager arg"
+  shifu_cmd_optd :eager: -e --eager-test =EAGER_TEST_ENV -- EAGER_TEST eager-test "A test eager arg"
   shifu_cmd_vale eager option test
 }
 
@@ -633,6 +633,7 @@ Options
   -e, --eager-test [EAGER_TEST]
     A test eager arg
     Default: eager-test
+    Env Var: EAGER_TEST_ENV
   -h, --help
     Show this help'
   )"
@@ -659,6 +660,7 @@ Options
   -e, --eager-test [EAGER_TEST]
     A test eager arg
     Default: eager-test
+    Env Var: EAGER_TEST_ENV
   -h, --help
     Show this help'
   )"
@@ -904,6 +906,7 @@ Options
   -G, --defer-def [DEFER_DEF]
     A test deferred default arg
     Default: defer_def
+    Env Var: DEFER_DEF_ENV
   -h, --help
     Show this help'
   actual=$(shifu_run shifu_test_root_cmd sub-two leaf-three -h 2>&1)
@@ -2145,11 +2148,11 @@ test_shifu_run_bundle_delimiter() {
 shifu_test_vale_opts_cmd() {
   shifu_cmd_name vale-opts
   shifu_cmd_func shifu_test_vale_opts_func
-  shifu_cmd_optd -e --env -- ENV bad_default "environment"
+  shifu_cmd_optd -e --env =ENV_VAL -- ENV bad_default "environment"
   shifu_cmd_vale dev staging prod
   shifu_cmd_optd -t --tag -- TAG... bad_default "tags"
   shifu_cmd_vale alpha beta gamma
-  shifu_cmd_opto -c --color -- COLOR bad_default always "literal opto"
+  shifu_cmd_opto -c --color =COLOR_ENV -- COLOR bad_default always "literal opto"
   shifu_cmd_vale auto always never
   shifu_cmd_opto -m --mode -- MODE bad_default :greedy: "greedy opto"
   shifu_cmd_vale fast slow
@@ -2334,7 +2337,7 @@ shifu_test_valf_opts_cmd() {
   shifu_cmd_valf shifu_test_valf_colors
   shifu_cmd_opto -m --mode -- MODE bad_default :greedy: "greedy opto"
   shifu_cmd_valf shifu_test_valf_modes
-  shifu_cmd_optr -r --role -- ROLE "required role"
+  shifu_cmd_optr -r --role =ROLE_ENV =ROLE2_ENV -- ROLE "required role"
   shifu_cmd_valf shifu_test_valf_roles
   shifu_cmd_optd --phrase -- PHRASE none "value with space"
   shifu_cmd_valf shifu_test_valf_phrases
@@ -2405,6 +2408,107 @@ test_shifu_valf_cached_once_per_run() {
   rm -f "$shifu_valf_count_file"
   unset shifu_valf_count_file
   shifu_assert_equal calls 1 "$shifu_valf_calls"
+}
+
+test_shifu_val_defer_and_bundle() {
+  valid=$(shifu_run shifu_test_root_cmd sub-one leaf-one -gG defer_one -S sub_defer_two >/dev/null && printf '%s|%s|%s' "$DEFER_BIN" "$DEFER_DEF" "$SUB_DEFER")
+  shifu_assert_zero exit_code $?
+  shifu_assert_strings_equal valid "true|defer_one|sub_defer_two" "$valid"
+
+  attached=$(shifu_run shifu_test_root_cmd sub-one leaf-one -gGdefer_two -S=sub_defer_three >/dev/null && printf '%s|%s|%s' "$DEFER_BIN" "$DEFER_DEF" "$SUB_DEFER")
+  shifu_assert_zero exit_code $?
+  shifu_assert_strings_equal attached "true|defer_two|sub_defer_three" "$attached"
+
+  run_test() {
+    shifu_test_params cmd @args expected_err -- "$@"
+    stdout=$(shifu_run "$cmd" $args 2>/dev/null)
+    shifu_assert_non_zero exit_code $?
+    shifu_assert_empty stdout "$stdout"
+    stderr=$(shifu_run "$cmd" $args 2>&1 >/dev/null)
+    shifu_assert_non_zero exit_code $?
+    shifu_assert_strings_equal stderr "$expected_err" "$stderr"
+  }
+  shifu_parameterize_test run_test \
+  -- defer_vale_space   shifu_test_root_cmd       "sub-one leaf-one -G local" \
+       "Invalid -G/--defer-def value: 'local' (allowed: defer_one, defer_two, defer_three)" \
+  -- defer_vale_eq      shifu_test_root_cmd       "sub-one leaf-one --defer-def=local" \
+       "Invalid -G/--defer-def value: 'local' (allowed: defer_one, defer_two, defer_three)" \
+  -- defer_vale_bundle  shifu_test_root_cmd       "sub-one leaf-one -gGlocal" \
+       "Invalid -G/--defer-def value: 'local' (allowed: defer_one, defer_two, defer_three)" \
+  -- defer_valf_space   shifu_test_root_cmd       "sub-one leaf-one -S delta" \
+       "Invalid -S/--sub-defer value: 'delta' (allowed: sub_defer_one, sub_defer_two, sub_defer_three)" \
+  -- defer_valf_eq      shifu_test_root_cmd       "sub-one leaf-one --sub-defer=delta" \
+       "Invalid -S/--sub-defer value: 'delta' (allowed: sub_defer_one, sub_defer_two, sub_defer_three)" \
+  -- eager_vale         shifu_test_root_cmd       "sub-two -e apac leaf-three" \
+       "Invalid -e/--eager-test value: 'apac' (allowed: eager, option, test)" \
+  -- attached_vale      shifu_test_vale_opts_cmd  "-r admin -g core -estage" \
+       "Invalid -e/--env value: 'stage' (allowed: dev, staging, prod)" \
+  -- attached_valf      shifu_test_valf_opts_cmd  "-rguest start" \
+       "Invalid -r/--role value: 'guest' (allowed: admin, user)"
+}
+
+test_shifu_val_env_valid_and_override() {
+  run_test() {
+    shifu_test_params env_spec cmd @args var_expr expected -- "$@"
+    actual=$(eval "$env_spec; export ${env_spec%%=*};" \
+                  "shifu_run $cmd $args >/dev/null && printf '%s' \"$var_expr\"")
+    shifu_assert_zero exit_code $?
+    shifu_assert_strings_equal result "$expected" "$actual"
+  }
+  shifu_parameterize_test run_test \
+  -- defer_vale_env       "DEFER_DEF_ENV=defer_two"      shifu_test_root_cmd \
+       "sub-one leaf-one"                     '$DEFER_DEF'   "defer_two" \
+  -- defer_valf_env       "SUB_DEFER_ENV=sub_defer_two"  shifu_test_root_cmd \
+       "sub-one leaf-one"                     '$SUB_DEFER'   "sub_defer_two" \
+  -- eager_vale_env       "EAGER_TEST_ENV=option"        shifu_test_root_cmd \
+       "sub-two leaf-three one two"           '$EAGER_TEST'  "option" \
+  -- leaf_optd_env        "ENV_VAL=prod"                 shifu_test_vale_opts_cmd \
+       "-r admin -g core"                     '$ENV'         "prod" \
+  -- leaf_opto_env        "COLOR_ENV=never"              shifu_test_vale_opts_cmd \
+       "-r admin -g core"                     '$COLOR'       "never" \
+  -- leaf_optr_env2       "ROLE2_ENV=user"               shifu_test_valf_opts_cmd \
+       "start"                                '$ROLE'        "user" \
+  -- defer_vale_override  "DEFER_DEF_ENV=bad"            shifu_test_root_cmd \
+       "sub-one leaf-one -G defer_three"      '$DEFER_DEF'   "defer_three" \
+  -- defer_valf_override  "SUB_DEFER_ENV=bad"            shifu_test_root_cmd \
+       "sub-one leaf-one -S sub_defer_three"  '$SUB_DEFER'   "sub_defer_three" \
+  -- eager_vale_override  "EAGER_TEST_ENV=bad"           shifu_test_root_cmd \
+       "sub-two -e test leaf-three one two"   '$EAGER_TEST'  "test" \
+  -- leaf_optd_override   "ENV_VAL=bad"                  shifu_test_vale_opts_cmd \
+       "-r admin -g core -e staging"          '$ENV'         "staging" \
+  -- leaf_opto_bare       "COLOR_ENV=bad"                shifu_test_vale_opts_cmd \
+       "-r admin -g core -c"                  '$COLOR'       "always" \
+  -- leaf_optr_override   "ROLE_ENV=bad"                 shifu_test_valf_opts_cmd \
+       "-r admin start"                       '$ROLE'        "admin"
+}
+
+test_shifu_val_env_invalid() {
+  run_test() {
+    shifu_test_params env_assign cmd @args expected_err -- "$@"
+    stdout=$(eval "$env_assign; export ${env_assign%%=*}; shifu_run $cmd $args" 2>/dev/null)
+    shifu_assert_non_zero exit_code $?
+    shifu_assert_empty stdout "$stdout"
+    stderr=$(eval "$env_assign; export ${env_assign%%=*}; shifu_run $cmd $args" 2>&1 >/dev/null)
+    shifu_assert_non_zero exit_code $?
+    shifu_assert_strings_equal stderr "$expected_err" "$stderr"
+  }
+  shifu_parameterize_test run_test \
+  -- root_defer_env  "DEFER_DEF_ENV=local"  shifu_test_root_cmd       "sub-one leaf-one" \
+       "Invalid -G/--defer-def value: 'local' (allowed: defer_one, defer_two, defer_three)" \
+  -- root_empty_env  "DEFER_DEF_ENV="       shifu_test_root_cmd       "sub-one leaf-one" \
+       "Invalid -G/--defer-def value: '' (allowed: defer_one, defer_two, defer_three)" \
+  -- sub_defer_valf  "SUB_DEFER_ENV=delta"  shifu_test_root_cmd       "sub-one leaf-one" \
+       "Invalid -S/--sub-defer value: 'delta' (allowed: sub_defer_one, sub_defer_two, sub_defer_three)" \
+  -- eager_env       "EAGER_TEST_ENV=apac"  shifu_test_root_cmd       "sub-two unknown" \
+       "Invalid -e/--eager-test value: 'apac' (allowed: eager, option, test)" \
+  -- leaf_optd_env   "ENV_VAL=local"        shifu_test_vale_opts_cmd  "-r admin -g core" \
+       "Invalid -e/--env value: 'local' (allowed: dev, staging, prod)" \
+  -- leaf_opto_env   "COLOR_ENV=blue"       shifu_test_vale_opts_cmd  "-r admin -g core" \
+       "Invalid -c/--color value: 'blue' (allowed: auto, always, never)" \
+  -- leaf_optr_env   "ROLE_ENV=guest"       shifu_test_valf_opts_cmd  "start" \
+       "Invalid -r/--role value: 'guest' (allowed: admin, user)" \
+  -- leaf_optr_env2  "ROLE2_ENV=guest"      shifu_test_valf_opts_cmd  "start" \
+       "Invalid -r/--role value: 'guest' (allowed: admin, user)"
 }
 
 # Testing utilities
