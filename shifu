@@ -192,6 +192,7 @@ shifu_cmd_vale() {
 
 shifu_cmd_valf() {
   [ ${shifu_mode:-0} -eq $shifu_mode_validate ] && { _shifu_validate_comp "$1"; return; }
+  [ ${shifu_mode:-0} -eq $shifu_mode_args_run ] && { _shifu_register_valf "$1"; return; }
   _shifu_comp_case_arm "_shifu_comp_add_fn $1"
 }
 
@@ -257,22 +258,37 @@ _shifu_register_vale() {
   eval "_shifu_val_kind_${shifu_last_val_key}=e; _shifu_val_data_${shifu_last_val_key}=\$shifu_val_list"
 }
 
+_shifu_register_valf() {
+  [ -n "${shifu_last_val_key:-}" ] && [ -n "${1:-}" ] || return 0
+  eval "_shifu_val_kind_${shifu_last_val_key}=f; _shifu_val_data_${shifu_last_val_key}=\$1"
+}
+
 _shifu_check_val() {
   eval "shifu_check_kind=\${_shifu_val_kind_${1}:-}"
   [ -n "$shifu_check_kind" ] || return 0
   eval "shifu_check_data=\${_shifu_val_data_${1}:-}; shifu_check_label=\${_shifu_val_label_${1}:-}"
-  case "$shifu_check_kind" in
-    e)
-      shifu_check_allowed=""
-      while [ -n "$shifu_check_data" ]; do
-        shifu_check_item="${shifu_check_data%%$shifu_list_delim*}"
-        shifu_check_data="${shifu_check_data#*$shifu_list_delim}"
-        [ "$2" = "$shifu_check_item" ] && return 0
-        shifu_check_allowed="${shifu_check_allowed:+$shifu_check_allowed, }$shifu_check_item"
-      done
-      _shifu_val_error "Invalid $shifu_check_label value: '$2' (allowed: $shifu_check_allowed)"
-      ;;
-  esac
+  if [ "$shifu_check_kind" = f ]; then
+    shifu_check_out="$("$shifu_check_data")"
+    shifu_check_data=""
+    while IFS= read -r shifu_check_line || [ -n "$shifu_check_line" ]; do
+      [ -n "$shifu_check_line" ] && shifu_check_data="${shifu_check_data}${shifu_check_line}${shifu_list_delim}"
+    done <<EOF
+$shifu_check_out
+EOF
+    eval "_shifu_val_kind_${1}=e; _shifu_val_data_${1}=\$shifu_check_data"
+  fi
+  shifu_check_allowed=""
+  while [ -n "$shifu_check_data" ]; do
+    shifu_check_item="${shifu_check_data%%$shifu_list_delim*}"
+    shifu_check_data="${shifu_check_data#*$shifu_list_delim}"
+    [ "$2" = "$shifu_check_item" ] && return 0
+    shifu_check_allowed="${shifu_check_allowed:+$shifu_check_allowed, }$shifu_check_item"
+  done
+  if [ -n "$shifu_check_allowed" ]; then
+    _shifu_val_error "Invalid $shifu_check_label value: '$2' (allowed: $shifu_check_allowed)"
+  else
+    _shifu_val_error "Invalid $shifu_check_label value: '$2' (no allowed values)"
+  fi
 }
 
 _shifu_val_error() {

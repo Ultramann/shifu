@@ -183,9 +183,9 @@ test_shifu_run_args_all_set() {
     --option-def not_default_option_value \
     --flag-option-bin \
     --flag-option-req flag \
-    -D not_default_flag_option_value \
-    positional positional_arg_value_two \
-    remaining arguments
+    -D option \
+    positional arg \
+    remaining args
   shifu_assert_zero exit_code $?
   # this acts as a proxy test for shifu_align_args, since we don't have $@ here
   shifu_assert_equal args_parsed $_shifu_args_parsed 17
@@ -197,9 +197,9 @@ test_shifu_run_args_all_set() {
   shifu_assert_equal option_def "$OPTION_DEF" "not_default_option_value"
   shifu_assert_equal flag_option_bin "$FLAG_OPTION_BIN" 1
   shifu_assert_equal flag_option_req "$FLAG_OPTION_REQ" "flag"
-  shifu_assert_equal flag_option_def "$FLAG_OPTION_DEF" "not_default_flag_option_value"
+  shifu_assert_equal flag_option_def "$FLAG_OPTION_DEF" "option"
   shifu_assert_equal positional_arg "$POSITIONAL_ARG_1" "positional"
-  shifu_assert_equal positional_arg "$POSITIONAL_ARG_2" "positional_arg_value_two"
+  shifu_assert_equal positional_arg "$POSITIONAL_ARG_2" "arg"
 }
 
 test_shifu_run_args_not_required_unset() {
@@ -207,7 +207,7 @@ test_shifu_run_args_not_required_unset() {
     -a req_flag_value \
     --option-req req_option_value \
     --flag-option-req flag \
-    positional positional_arg_value_two
+    positional arg
   shifu_assert_zero exit_code $?
   shifu_assert_equal args_parsed "$_shifu_args_parsed" 8
   shifu_assert_equal flag_bin "$FLAG_BIN" 0
@@ -220,7 +220,7 @@ test_shifu_run_args_not_required_unset() {
   shifu_assert_equal flag_option_req "$FLAG_OPTION_REQ" "flag"
   shifu_assert_equal flag_option_def "$FLAG_OPTION_DEF" "def_flag_opt"
   shifu_assert_equal positional_arg_1 "$POSITIONAL_ARG_1" "positional"
-  shifu_assert_equal positional_arg_2 "$POSITIONAL_ARG_2" "positional_arg_value_two"
+  shifu_assert_equal positional_arg_2 "$POSITIONAL_ARG_2" "arg"
   shifu_assert_equal array_length $# 0
 }
 
@@ -480,7 +480,7 @@ test_shifu_run_optd_equals_value() {
       -a req_flag_value --option-req req_option_value \
       --flag-option-req flag \
       $option \
-      positional positional_arg_value_two
+      positional arg
     shifu_assert_zero exit_code $?
     shifu_assert_equal option_def "$OPTION_DEF" "$expected"
   }
@@ -496,7 +496,7 @@ test_shifu_run_optr_equals_value() {
     shifu_run shifu_test_all_options_cmd \
       -a req_flag_value --flag-option-req flag \
       $option \
-      positional positional_arg_value_two
+      positional arg
     shifu_assert_zero exit_code $?
     shifu_assert_equal option_req "$OPTION_REQ" "$expected"
   }
@@ -564,7 +564,7 @@ test_shifu_run_optb_equals_errors() {
     -a req_flag_value --option-req req_option_value \
     --flag-option-req flag \
     --option-bin=bad_value \
-    positional positional_arg_value_two 2>&1)
+    positional arg 2>&1)
   shifu_assert_non_zero exit_code $?
   shifu_assert_string_contains error_message "$actual" "Invalid option"
 }
@@ -2282,6 +2282,129 @@ test_shifu_vale_positional_and_remaining() {
   -- bad_pos_2    shifu_test_vale_pos_cmd      "start db"         "Invalid TARGET value: 'db' (allowed: api, web)" \
   -- bad_rem      shifu_test_vale_pos_cmd      "start api quiet"  "Invalid REMAINING value: 'quiet' (allowed: dry-run, verbose)" \
   -- bad_rem_only shifu_test_vale_rem_only_cmd "a z"              "Invalid REMAINING value: 'z' (allowed: a, b, c)"
+}
+
+shifu_test_valf_envs() {
+  printf '%s\n' dev "" staging prod
+}
+
+shifu_test_valf_tags() {
+  if [ -n "${shifu_valf_count_file:-}" ]; then
+    printf 'x\n' >> "$shifu_valf_count_file"
+  fi
+  printf '%s\n' alpha beta gamma
+}
+
+shifu_test_valf_phrases() {
+  printf 'hello world\nfoo bar'
+}
+
+shifu_test_valf_empty() {
+  printf '\n\n'
+}
+
+shifu_test_valf_colors() {
+  printf '%s\n' auto always never
+}
+
+shifu_test_valf_modes() {
+  printf '%s\n' fast slow
+}
+
+shifu_test_valf_roles() {
+  printf '%s\n' admin user
+}
+
+shifu_test_valf_pos() {
+  printf '%s\n' start stop restart
+}
+
+shifu_test_valf_rem() {
+  printf '%s\n' dry-run verbose
+}
+
+shifu_test_valf_opts_cmd() {
+  shifu_cmd_name valf-opts
+  shifu_cmd_func shifu_test_valf_opts_func
+  shifu_cmd_optd -e --env -- ENV bad_default "environment"
+  shifu_cmd_valf shifu_test_valf_envs
+  shifu_cmd_optd -t --tag -- TAG... "" "tags"
+  shifu_cmd_valf shifu_test_valf_tags
+  shifu_cmd_opto -c --color -- COLOR bad_default always "literal opto"
+  shifu_cmd_valf shifu_test_valf_colors
+  shifu_cmd_opto -m --mode -- MODE bad_default :greedy: "greedy opto"
+  shifu_cmd_valf shifu_test_valf_modes
+  shifu_cmd_optr -r --role -- ROLE "required role"
+  shifu_cmd_valf shifu_test_valf_roles
+  shifu_cmd_optd --phrase -- PHRASE none "value with space"
+  shifu_cmd_valf shifu_test_valf_phrases
+  shifu_cmd_optd --empty-fn -- EMPTY_FN none "empty allowed list"
+  shifu_cmd_valf shifu_test_valf_empty
+  shifu_cmd_argr ACTION "action"
+  shifu_cmd_valf shifu_test_valf_pos
+  shifu_cmd_args "extras"
+  shifu_cmd_valf shifu_test_valf_rem
+}
+
+shifu_test_valf_opts_func() {
+  valf_tags=""
+  while shifu_itr_list TAG; do
+    valf_tags="${valf_tags:+$valf_tags,}$TAG"
+  done
+  valf_result="$ENV|$valf_tags|$COLOR|$MODE|$ROLE|$PHRASE|$ACTION|$(shifu_test_format_args "$@")"
+}
+
+test_shifu_valf_valid() {
+  shifu_run shifu_test_valf_opts_cmd -r admin -m -c start
+  shifu_assert_zero exit_code $?
+  shifu_assert_strings_equal defaults "bad_default||always|bad_default|admin|none|start|" "$valf_result"
+
+  shifu_run shifu_test_valf_opts_cmd -e staging -t alpha -t beta -c=never -m fast -r user --phrase "foo bar" stop dry-run verbose
+  shifu_assert_zero exit_code $?
+  shifu_assert_strings_equal explicit "staging|alpha,beta|never|fast|user|foo bar|stop|[dry-run] [verbose]" "$valf_result"
+}
+
+test_shifu_valf_invalid() {
+  run_test() {
+    shifu_test_params @args expected_err -- "$@"
+    stdout=$(shifu_run shifu_test_valf_opts_cmd $args 2>/dev/null)
+    shifu_assert_non_zero exit_code $?
+    shifu_assert_empty stdout "$stdout"
+    stderr=$(shifu_run shifu_test_valf_opts_cmd $args 2>&1 >/dev/null)
+    shifu_assert_non_zero exit_code $?
+    shifu_assert_strings_equal stderr "$expected_err" "$stderr"
+  }
+  shifu_parameterize_test run_test \
+  -- optd_empty_line_skipped "-r admin -e local start" \
+       "Invalid -e/--env value: 'local' (allowed: dev, staging, prod)" \
+  -- optd_blank_rejected     "-r admin --env= start" \
+       "Invalid -e/--env value: '' (allowed: dev, staging, prod)" \
+  -- optd_list_2nd           "-r admin -t alpha -t delta start" \
+       "Invalid -t/--tag value: 'delta' (allowed: alpha, beta, gamma)" \
+  -- opto_lit_eq             "-r admin -c=blue start" \
+       "Invalid -c/--color value: 'blue' (allowed: auto, always, never)" \
+  -- opto_greedy             "-r admin -m turbo start" \
+       "Invalid -m/--mode value: 'turbo' (allowed: fast, slow)" \
+  -- optr                    "-r guest start" \
+       "Invalid -r/--role value: 'guest' (allowed: admin, user)" \
+  -- no_trailing_newline     "-r admin --phrase foo start" \
+       "Invalid --phrase value: 'foo' (allowed: hello world, foo bar)" \
+  -- empty_valf              "-r admin --empty-fn anything start" \
+       "Invalid --empty-fn value: 'anything' (no allowed values)" \
+  -- argr                    "-r admin deploy" \
+       "Invalid ACTION value: 'deploy' (allowed: start, stop, restart)" \
+  -- args                    "-r admin start quiet" \
+       "Invalid REMAINING value: 'quiet' (allowed: dry-run, verbose)"
+}
+
+test_shifu_valf_cached_once_per_run() {
+  shifu_valf_count_file=$(mktemp)
+  shifu_run shifu_test_valf_opts_cmd -r admin -t alpha -t beta -t gamma start
+  shifu_assert_zero exit_code $?
+  shifu_valf_calls=$(wc -l < "$shifu_valf_count_file" | tr -d ' ')
+  rm -f "$shifu_valf_count_file"
+  unset shifu_valf_count_file
+  shifu_assert_equal calls 1 "$shifu_valf_calls"
 }
 
 # Testing utilities
