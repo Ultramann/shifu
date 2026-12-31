@@ -1,0 +1,26 @@
+#! /bin/sh
+
+. "${0%/*}"/shifu && shifu_less || exit 1
+
+validate_cmd() {
+  cmd_name validate
+  cmd_func validate_function
+  cmd_help "An input validation shifu example"
+  cmd_long "Demonstrates runtime input validation for enum and function values"
+
+  cmd_optd -e --enum =ENUM_ENV -- ENUM_VAL one "Enum validation"
+  cmd_vale one two three
+  cmd_optd -f --func -- FUNC_VAL "" "Function validation, available shells"
+  cmd_valf available_shells
+}
+
+available_shells() {
+  # dynamically list installed shells, one per line
+  grep '^/' /etc/shells | sed 's|.*/||' | sort -u
+}
+
+validate_function() {
+  printf 'ENUM_VAL=%s, FUNC_VAL=%s\n' "$ENUM_VAL" "$FUNC_VAL"
+}
+
+shifu_run validate_cmd "$@"
