@@ -409,8 +409,10 @@ validate_cmd() {
 }
 
 available_shells() {
-  # dynamically list installed shells, one per line
-  grep '^/' /etc/shells | sed 's|.*/||' | sort -u
+  # dynamically list supported shells installed on this system
+  for s in ash bash dash ksh zsh; do
+    command -v "$s" >/dev/null 2>&1 && echo "$s"
+  done
 }
 
 validate_function() {
@@ -421,16 +423,16 @@ shifu_run validate_cmd "$@"
 ```
 
 ```txt
-$ examples/validate -e two -f bash
-ENUM_VAL=two, FUNC_VAL=bash
-$ ENUM_ENV=three examples/validate -f zsh
-ENUM_VAL=three, FUNC_VAL=zsh
-$ ENUM_ENV=bad-env examples/validate -e one -f sh
-ENUM_VAL=one, FUNC_VAL=sh
+$ examples/validate -e one -f bash
+ENUM_VAL=one, FUNC_VAL=bash
+$ ENUM_ENV=two examples/validate -f zsh
+ENUM_VAL=two, FUNC_VAL=zsh
+$ ENUM_ENV=bad-env examples/validate -e three -f dash
+ENUM_VAL=three, FUNC_VAL=dash
 $ examples/validate -e bad-enum
 Invalid -e/--enum value: 'bad-enum' (allowed: one, two, three)
 $ examples/validate -f bad-shell
-Invalid -f/--func value: 'bad-shell' (allowed: bash, csh, dash, ksh, sh, tcsh, zsh)
+Invalid -f/--func value: 'bad-shell' (allowed: bash, dash, ksh, zsh)
 $ ENUM_ENV=bad-env examples/validate
 Invalid -e/--enum value: 'bad-env' (allowed: one, two, three)
 ```

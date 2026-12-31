@@ -29,17 +29,17 @@ Sleep 3000ms
 
 Ctrl+l
 
-Type "examples/validate -e two -f bash"
+Type "examples/validate -e one -f bash"
 Sleep 200ms
 Enter
 Sleep 500ms
 
-Type "ENUM_ENV=three examples/validate -f zsh"
+Type "ENUM_ENV=two examples/validate -f zsh"
 Sleep 200ms
 Enter
 Sleep 500ms
 
-Type "ENUM_ENV=bad-env examples/validate -e one -f sh"
+Type "ENUM_ENV=bad-env examples/validate -e three -f dash"
 Sleep 200ms
 Enter
 Sleep 3000ms

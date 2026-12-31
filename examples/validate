@@ -15,8 +15,10 @@ validate_cmd() {
 }
 
 available_shells() {
-  # dynamically list installed shells, one per line
-  grep '^/' /etc/shells | sed 's|.*/||' | sort -u
+  # dynamically list supported shells installed on this system
+  for s in ash bash dash ksh zsh; do
+    command -v "$s" >/dev/null 2>&1 && echo "$s"
+  done
 }
 
 validate_function() {
