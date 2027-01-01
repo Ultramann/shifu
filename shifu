@@ -240,11 +240,11 @@ _shifu_comp_add() {
 }
 
 _shifu_comp_add_fn() {
-  _shifu_valf_out="$($1)"
-  while IFS= read -r _shifu_valf_line || [ -n "$_shifu_valf_line" ]; do
-    [ -n "$_shifu_valf_line" ] && _shifu_list_append shifu_completions "$_shifu_valf_line"
+  shifu_comp_out="$($1)"
+  while IFS= read -r shifu_comp_line || [ -n "$shifu_comp_line" ]; do
+    [ -n "$shifu_comp_line" ] && _shifu_list_append shifu_completions "$shifu_comp_line"
   done <<EOF
-$_shifu_valf_out
+$shifu_comp_out
 EOF
 }
 
@@ -1612,9 +1612,9 @@ _shifu_validate_args() {
 }
 
 _shifu_validate_comp() {
-  [ "$shifu_arg_completion_set" = true ] && _shifu_validation_error "can only add one completion per argument"
+  [ "$shifu_arg_completion_set" = true ] && _shifu_validation_error "can only add one value function per argument"
   if [ $# -gt 0 ]; then
-    command -v "$1" >/dev/null 2>&1 || _shifu_validation_error "undefined completion function '$1'"
+    command -v "$1" >/dev/null 2>&1 || _shifu_validation_error "undefined value function '$1'"
   fi
   shifu_arg_completion_set=true
 }

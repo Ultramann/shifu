@@ -1236,7 +1236,7 @@ shifu_test_bad_multiple_completions_single_arg_cmd() {
 
 test_shifu_bad_multiple_cmd_args_complete_calls() {
   expected='Validation error (1):
-* shifu_test_bad_multiple_completions_single_arg_cmd: can only add one completion per argument'
+* shifu_test_bad_multiple_completions_single_arg_cmd: can only add one value function per argument'
   actual=$(shifu_run shifu_test_bad_multiple_completions_single_arg_cmd --shifu-validate 2>&1)
   shifu_assert_non_zero exit_code $?
   shifu_assert_strings_equal completion "$expected" "$actual"
@@ -2038,11 +2038,11 @@ shifu_test_validate_duplicate_comp_cmd() {
   shifu_cmd_vale c d
 }
 
-shifu_test_validate_missing_cptf_cmd() {
-  shifu_cmd_name missing-cptf
+shifu_test_validate_missing_valf_cmd() {
+  shifu_cmd_name missing-valf
   shifu_cmd_func no_op
-  shifu_cmd_optd -f -- VAR default "missing cptf"
-  shifu_cmd_valf shifu_test_validate_nope_cptf
+  shifu_cmd_optd -f -- VAR default "missing valf"
+  shifu_cmd_valf shifu_test_validate_nope_valf
 }
 
 shifu_test_validate_space_name_cmd() {
@@ -2106,9 +2106,9 @@ test_shifu_validate_bad() {
   -- list_env shifu_test_validate_list_env_cmd \
        "shifu_test_validate_list_env_cmd: cannot combine repeatable (...) with env-var fallback 'LIST'" \
   -- duplicate_comp shifu_test_validate_duplicate_comp_cmd \
-       "shifu_test_validate_duplicate_comp_cmd: can only add one completion per argument" \
-  -- undefined_cptf shifu_test_validate_missing_cptf_cmd \
-       "shifu_test_validate_missing_cptf_cmd: undefined completion function 'shifu_test_validate_nope_cptf'" \
+       "shifu_test_validate_duplicate_comp_cmd: can only add one value function per argument" \
+  -- undefined_valf shifu_test_validate_missing_valf_cmd \
+       "shifu_test_validate_missing_valf_cmd: undefined value function 'shifu_test_validate_nope_valf'" \
   -- space_in_name shifu_test_validate_space_name_cmd \
        "shifu_test_validate_space_name_cmd: shifu_cmd_name cannot contain spaces, got 'bad name'"
 }
