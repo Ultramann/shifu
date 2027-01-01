@@ -44,15 +44,16 @@
 #   shifu_cmd_args <help>
 #     remaining arguments passed to cmd function (leaf only)
 #
-# Completion functions
-# > attach to the most recent option/argument
+# Value functions
+# > attach to the most recent value-taking option/argument (not optb)
 #
-#   shifu_cmd_cpte <word>...
-#     complete from enumerated words
-#   shifu_cmd_cptf <function>
-#     complete with output of <function>
-#   shifu_cmd_cptp :files: | :dirs: | :glob: <pattern>
-#     complete paths
+#   shifu_cmd_vale <value>...
+#     validate and tab complete from enumerated values; adds Allowed: to help
+#   shifu_cmd_valf <function>
+#     validate and tab complete from stdout lines of <function> (subshell,
+#     cached per option/arg per run, skipped during --help)
+#   shifu_cmd_valp :files: | :dirs: | :glob: <pattern>
+#     tab complete filesystem paths (completion-only, not validated)
 #
 # Miscellaneous
 #   shifu_itr_list <var>
@@ -62,12 +63,10 @@
 #   shifu_bare_opt <var>
 #     returns 0 when <var>'s opto flag was passed bare, 1 otherwise;
 #     call in the leaf function
-#   shifu_add_cpts <word>...
-#     append words to completions; used inside cptf functions
 #   shifu_less
 #     define unprefixed aliases (cmd_name, cmd_optb, ...) for terser scripts
 #
-# Validation
+# CLI validation
 #   --shifu-validate
 #     pass to CLI to check configuration without running commands
 #
