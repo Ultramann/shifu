@@ -379,11 +379,11 @@ Shifu supports declaring the values accepted by options and arguments, powering 
 
 Accepted values can be declared with these [value functions](#value-functions). Depending on the type, shifu can validate the value, complete it, or both:
 
-| Type        | Function                            | Description                                       | Validation | Completion |
-| ----------- | ----------------------------------- | ------------------------------------------------- | :--------: | :--------: |
-| Enumeration | [`shifu_cmd_vale`](#shifu_cmd_vale) | Static list of allowed values                     | ✓          | ✓          |
-| Function    | [`shifu_cmd_valf`](#shifu_cmd_valf) | Dynamic list printed one value per line to stdout | ✓          | ✓          |
-| Path        | [`shifu_cmd_valp`](#shifu_cmd_valp) | Filesystem paths (files, directories, or globs)   |            | ✓          |
+| Type     | Function                            | Description                                       | Validation | Completion |
+| -------- | ----------------------------------- | ------------------------------------------------- | :--------: | :--------: |
+| Enum     | [`shifu_cmd_vale`](#shifu_cmd_vale) | Static list of allowed values                     | ✓          | ✓          |
+| Function | [`shifu_cmd_valf`](#shifu_cmd_valf) | Dynamic list printed one value per line to stdout | ✓          | ✓          |
+| Path     | [`shifu_cmd_valp`](#shifu_cmd_valp) | Filesystem paths (files, directories, or globs)   |            | ✓          |
 
 ### Input validation
 
