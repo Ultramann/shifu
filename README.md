@@ -387,7 +387,7 @@ Accepted values can be declared with these [value functions](#value-functions). 
 
 ### Input validation
 
-Using `shifu_cmd_vale` or `shifu_cmd_valf`, shifu rejects anything outside the allowed values before running your command function. Invalid values (including from environment variables) exit non-zero with a single error line to stderr, and enumerations are also listed under `Allowed:` in `--help`.
+Using `shifu_cmd_vale` or `shifu_cmd_valf`, shifu rejects anything outside the allowed values before running your command function. Invalid values (including from environment variables) exit non-zero with a single error line to stderr, and enumerations are also listed under `Allowed:` in help strings.
 
 Below is a demo of [`examples/validate`](/examples/validate) showing input validation capabilities. Source code and example commands can be found in the expandable section below the demo.
 
