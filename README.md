@@ -129,7 +129,7 @@ Shifu parses command line arguments into shell variables for the target function
 | Positional argument   | [`shifu_cmd_argr`](#shifu_cmd_argr) | Value set by position rather than an option                     |
 | Remaining arguments   | [`shifu_cmd_args`](#shifu_cmd_args) | Any extra arguments, collected for the function                 |
 
-Every example below uses this command.
+Demonstrations of different argument parsing capabilities below all use the following command.
 
 [`examples/parse`](/examples/parse)
 
@@ -273,6 +273,8 @@ Below is a demo of [`examples/dispatch`](/examples/dispatch), a CLI with two sub
 
 <summary><b>Source code and walkthrough</b></summary>
 
+<br>
+
 Note, this example calls `shifu_less` after sourcing `shifu` to provide a version of the `shifu_cmd` functions without the `shifu_` prefixes.
 
 [`examples/dispatch`](/examples/dispatch)
@@ -389,7 +391,7 @@ Accepted values can be declared with these [value functions](#value-functions). 
 
 Using `shifu_cmd_vale` or `shifu_cmd_valf`, shifu rejects anything outside the allowed values before running your command function. Invalid values (including from environment variables) exit non-zero with a single error line to stderr, and enumerations are also listed under `Allowed:` in help strings.
 
-Below is a demo of [`examples/validate`](/examples/validate) showing input validation capabilities. Source code and example commands can be found in the expandable section below the demo.
+Below is a demo of [`examples/validate`](/examples/validate) showing input validation capabilities. Source code and example usage can be found in the expandable section below the demo.
 
 <p>
 <picture>
@@ -400,7 +402,9 @@ Below is a demo of [`examples/validate`](/examples/validate) showing input valid
 
 <details>
 
-<summary><b>Source code and example commands</b></summary>
+<summary><b>Source code and example usage</b></summary>
+
+<br>
 
 [`examples/validate`](/examples/validate)
 
@@ -470,6 +474,8 @@ Below is a demo of [`examples/tab`](/examples/tab) showing tab completion capabi
 <details>
 
 <summary><b>Source code and running instructions</b></summary>
+
+<br>
 
 [`examples/tab`](/examples/tab)
 
