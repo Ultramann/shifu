@@ -272,7 +272,8 @@ Below is a demo of [`examples/dispatch`](/examples/dispatch), a CLI with two sub
 <details>
 
 <summary><b>Source code and walkthrough</b></summary>
-<sub><br></sub>
+
+---
 
 Note, this example calls `shifu_less` after sourcing `shifu` to provide a version of the `shifu_cmd` functions without the `shifu_` prefixes.
 
@@ -369,6 +370,8 @@ The diagram below shows how shifu is connecting together this CLI script to prin
           }
 ```
 
+---
+
 </details>
 
 ## Input values
@@ -402,7 +405,8 @@ Below is a demo of [`examples/validate`](/examples/validate) showing input valid
 <details>
 
 <summary><b>Source code and example usage</b></summary>
-<sub><br></sub>
+
+---
 
 [`examples/validate`](/examples/validate)
 
@@ -452,6 +456,8 @@ $ ENUM_ENV=bad-env examples/validate
 Invalid -e/--enum value: 'bad-env' (allowed: one, two, three)
 ```
 
+---
+
 </details>
 
 ### Tab completion
@@ -472,7 +478,8 @@ Below is a demo of [`examples/tab`](/examples/tab) showing tab completion capabi
 <details>
 
 <summary><b>Source code and running instructions</b></summary>
-<sub><br></sub>
+
+---
 
 [`examples/tab`](/examples/tab)
 
@@ -538,6 +545,8 @@ eval "$(examples/tab --tab-completion zsh)"
 ```
 
 then tabbing along to the beat.
+
+---
 
 </details>
 
