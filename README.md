@@ -272,7 +272,7 @@ Below is a demo of [`examples/dispatch`](/examples/dispatch), a CLI with two sub
 <details>
 
 <summary><b>Source code and walkthrough</b></summary>
-<br>
+<sub><br></sub>
 
 Note, this example calls `shifu_less` after sourcing `shifu` to provide a version of the `shifu_cmd` functions without the `shifu_` prefixes.
 
@@ -402,7 +402,7 @@ Below is a demo of [`examples/validate`](/examples/validate) showing input valid
 <details>
 
 <summary><b>Source code and example usage</b></summary>
-<br>
+<sub><br></sub>
 
 [`examples/validate`](/examples/validate)
 
@@ -472,7 +472,7 @@ Below is a demo of [`examples/tab`](/examples/tab) showing tab completion capabi
 <details>
 
 <summary><b>Source code and running instructions</b></summary>
-<br>
+<sub><br></sub>
 
 [`examples/tab`](/examples/tab)
 
