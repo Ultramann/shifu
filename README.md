@@ -7,6 +7,7 @@
 
 * argument parsing
 * subcommand dispatch
+* input validation
 * help string formatting
 * tab completion for interactive shells
 * compatibility with POSIX-based shells; tested with:
@@ -14,7 +15,7 @@
 
 all in a single POSIX shell file with no dependencies.
 
-Shell scripts are great for gluing terminal programs together. But adding subcommands, scoped options, help strings, and tab completion means a lot of boilerplate that's hard to understand and maintain. Shifu offers an API to wire up your CLI succinctly, letting you focus on real functionality.
+Shell scripts are great for gluing terminal programs together. But adding subcommands, scoped options, input validation, help strings, and tab completion means a lot of boilerplate that's hard to understand and maintain. Shifu offers an API to wire up your CLI succinctly, letting you focus on real functionality.
 
 ## Table of contents
 
@@ -22,7 +23,9 @@ Shell scripts are great for gluing terminal programs together. But adding subcom
 * [Quickstart](#quickstart)
 * [Argument parsing](#argument-parsing)
 * [Subcommand dispatching](#subcommand-dispatching)
-* [Tab completion](#tab-completion)
+* [Input values](#input-values)
+  * [Input validation](#input-validation)
+  * [Tab completion](#tab-completion)
 * [FAQ](#faq)
 * [API](#api)
 
@@ -37,6 +40,15 @@ curl -fsSLO https://github.com/Ultramann/shifu/releases/latest/download/shifu
 ## Quickstart
 
 The core building block in shifu is a command. A command is a function, by convention ending in `_cmd`, that _only_ contains calls to shifu `cmd` functions. Together, these functions form a DSL that shifu uses to build your CLI. Commands are passed to shifu's command runner, `shifu_run`, or referenced as subcommands.
+
+Commands are built from [command definition functions](#command-definition-functions):
+
+| Function                            | Description                                 |
+| ----------------------------------- | ------------------------------------------- |
+| [`shifu_cmd_name`](#shifu_cmd_name) | Command name used on the command line       |
+| [`shifu_cmd_func`](#shifu_cmd_func) | Target function to invoke when run          |
+| [`shifu_cmd_help`](#shifu_cmd_help) | Brief help string shown in help             |
+| [`shifu_cmd_long`](#shifu_cmd_long) | Long help string shown below the brief help |
 
 Below is a very minimal, introductory shifu CLI script.
 
@@ -108,16 +120,16 @@ The diagram below shows how shifu connects this CLI script to parse the command 
 
 Shifu parses command line arguments into shell variables for the target function. Six argument types are supported, letting CLI authors accept expressive, flexible input from their users.
 
-| Type                  | Description                                                     | Example               |
-| --------------------- | --------------------------------------------------------------- | --------------------- |
-| Binary flag           | Sets to one value when the flag is present, another when absent | `--verbose`           |
-| Option with default   | Value set from the option using a default when omitted          | `-o file`             |
-| Optional-value option | Optional value: the flag may take a value or be bare            | `--color auto`        |
-| Required option       | Value set from the option that must be provided                 | `-n name`             |
-| Positional argument   | Value set by position rather than an option                     | `file`                |
-| Remaining arguments   | Any extra arguments, collected for the function                 | `a b c`               |
+| Type                  | Function                            | Description                                                     |
+| --------------------- | ----------------------------------- | --------------------------------------------------------------- |
+| Binary flag           | [`shifu_cmd_optb`](#shifu_cmd_optb) | Sets to one value when the flag is present, another when absent |
+| Option with default   | [`shifu_cmd_optd`](#shifu_cmd_optd) | Value set from the option using a default when omitted          |
+| Optional-value option | [`shifu_cmd_opto`](#shifu_cmd_opto) | Flag may take a value or appear bare                            |
+| Required option       | [`shifu_cmd_optr`](#shifu_cmd_optr) | Value set from the option that must be provided                 |
+| Positional argument   | [`shifu_cmd_argr`](#shifu_cmd_argr) | Value set by position rather than an option                     |
+| Remaining arguments   | [`shifu_cmd_args`](#shifu_cmd_args) | Any extra arguments, collected for the function                 |
 
-Every example below uses this command.
+Demonstrations of different argument parsing capabilities below all use the following command.
 
 [`examples/parse`](/examples/parse)
 
@@ -163,11 +175,16 @@ parse --name report in.txt  # NAME=report, long form
 parse --name=report in.txt  # NAME=report, long form with =
 ```
 
-These forms work for options that are required, repeatable, or have a default. An optional-value option attaches its value with `=` (or a space in its `:greedy:` form); see [`shifu_cmd_opto`](#shifu_cmd_opto).
+These forms work for any option that takes a value. An optional-value option attaches its value with `=` (or a space in its `:greedy:` form); see [`shifu_cmd_opto`](#shifu_cmd_opto).
+
+### Environment variables
+
+Options declared with `shifu_cmd_optd`, `shifu_cmd_opto`, and `shifu_cmd_optr` can also be set from environment variables declared with `=ENV_VAR` alongside their flags. Precedence is `flag > environment variable > default`, and generated help lists them on an `Env Var:` line; see [Setting options from environment variables](#setting-options-from-environment-variables) for details and rules.
 
 ### Combining short options
 
-Short options, those with a single dash and one character, can be passed together, in a bundle, behind one dash:
+Short options, those with a single dash and one character, can be passed together, in a bundle, behind one dash. Notes:
+
 * A required/default option may end a bundle and the following argument will be parsed as the last option's value
 * An option declared with more than one character after its dash is matched exactly and takes precedence over bundling, so a flag declared as `-readonly` is always read whole, never as `-r -e ...`
 * A help flag triggers help from any position in a bundle, so both `-vh` and `-hv` print help and exit
@@ -212,7 +229,7 @@ parse -n report in.txt -- --flag
 
 ## Subcommand dispatching
 
-Shifu supports subcommands for grouping related functionality. Use `shifu_cmd_subs` instead of `shifu_cmd_func` to reference subcommand, `_cmd`, functions by name. When called, `shifu_run` recursively matches command line arguments against the names declared with `shifu_cmd_name` in each subcommand. Once a command is found using `shifu_cmd_func`, `shifu_run` calls the function by name as shown in the quickstart.
+Shifu supports subcommands for grouping related functionality. Use [`shifu_cmd_subs`](#shifu_cmd_subs) instead of [`shifu_cmd_func`](#shifu_cmd_func) to reference subcommand, `_cmd`, functions by name. When called, [`shifu_run`](#shifu_run) recursively matches command line arguments against the names declared with [`shifu_cmd_name`](#shifu_cmd_name) in each subcommand. Once a command is found using `shifu_cmd_func`, `shifu_run` calls the function by name as shown in the quickstart.
 
 Here's what the minimal structure of a subcommand CLI looks like, with help strings omitted to highlight the subcommand and function references.
 
@@ -255,6 +272,8 @@ Below is a demo of [`examples/dispatch`](/examples/dispatch), a CLI with two sub
 <details>
 
 <summary><b>Source code and walkthrough</b></summary>
+
+---
 
 Note, this example calls `shifu_less` after sourcing `shifu` to provide a version of the `shifu_cmd` functions without the `shifu_` prefixes.
 
@@ -351,13 +370,101 @@ The diagram below shows how shifu is connecting together this CLI script to prin
           }
 ```
 
+---
+
 </details>
 
-## Tab completion
+## Input values
+
+Shifu supports declaring the values accepted by options and arguments, powering two features from a single declaration:
+
+* [Input validation](#input-validation): rejecting disallowed values before your command runs
+* [Tab completion](#tab-completion): suggesting valid values interactively in bash and zsh
+
+Accepted values can be declared with these [value functions](#value-functions). Depending on the type, shifu can validate the value, complete it, or both:
+
+| Type     | Function                            | Description                                       | Validation | Completion |
+| -------- | ----------------------------------- | ------------------------------------------------- | :--------: | :--------: |
+| Enum     | [`shifu_cmd_vale`](#shifu_cmd_vale) | Static list of allowed values                     | ✓          | ✓          |
+| Function | [`shifu_cmd_valf`](#shifu_cmd_valf) | Dynamic list printed one value per line to stdout | ✓          | ✓          |
+| Path     | [`shifu_cmd_valp`](#shifu_cmd_valp) | Filesystem paths (files, directories, or globs)   |            | ✓          |
+
+### Input validation
+
+Using `shifu_cmd_vale` or `shifu_cmd_valf`, shifu rejects anything outside the allowed values before running your command function. Invalid values (including from environment variables) exit non-zero with a single error line to stderr, and enumerations are also listed under `Allowed:` in help strings.
+
+Below is a demo of [`examples/validate`](/examples/validate) showing input validation capabilities. Source code and example usage can be found in the expandable section below the demo.
+
+<p>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="/assets/validate_demo_dark.gif">
+  <img src="/assets/validate_demo_light.gif" alt="Input validation">
+</picture>
+</p>
+
+<details>
+
+<summary><b>Source code and example usage</b></summary>
+
+---
+
+[`examples/validate`](/examples/validate)
+
+```sh
+#! /bin/sh
+
+. "${0%/*}"/shifu && shifu_less || exit 1
+
+validate_cmd() {
+  cmd_name validate
+  cmd_func validate_function
+  cmd_help "An input validation shifu example"
+  cmd_long "Demonstrates runtime input validation for enum and function values"
+
+  cmd_optd -e --enum =ENUM_ENV -- ENUM_VAL one "Enum validation"
+  cmd_vale one two three
+  cmd_optd -f --func -- FUNC_VAL "" "Function validation, available shells"
+  cmd_valf available_shells
+}
+
+available_shells() {
+  # dynamically list supported shells installed on this system
+  for s in ash bash dash ksh zsh; do
+    command -v "$s" >/dev/null 2>&1 && echo "$s"
+  done
+}
+
+validate_function() {
+  printf 'ENUM_VAL=%s, FUNC_VAL=%s\n' "$ENUM_VAL" "$FUNC_VAL"
+}
+
+shifu_run validate_cmd "$@"
+```
+
+```txt
+$ examples/validate -e one -f bash
+ENUM_VAL=one, FUNC_VAL=bash
+$ ENUM_ENV=two examples/validate -f zsh
+ENUM_VAL=two, FUNC_VAL=zsh
+$ ENUM_ENV=bad-env examples/validate -e three -f dash
+ENUM_VAL=three, FUNC_VAL=dash
+$ examples/validate -e bad-enum
+Invalid -e/--enum value: 'bad-enum' (allowed: one, two, three)
+$ examples/validate -f bad-shell
+Invalid -f/--func value: 'bad-shell' (allowed: bash, dash, ksh, zsh)
+$ ENUM_ENV=bad-env examples/validate
+Invalid -e/--enum value: 'bad-env' (allowed: one, two, three)
+```
+
+---
+
+</details>
+
+### Tab completion
 
 Since shifu knows all about the structure of your CLI, it can generate tab completion code for interactive shells that support it, bash and zsh.
 
-By default, subcommand and option names can be tab completed. Shifu also provides `cmd` functions for completing option values and positional arguments with static enumerations, dynamic functions, or file system paths, see the [Completion functions](#completion-functions) API section for details.
+By default, subcommand and option names can be tab completed. The same `shifu_cmd_vale` and `shifu_cmd_valf` declarations used to validate inputs also power value completions automatically, and `shifu_cmd_valp` adds filesystem path completions.
 
 Below is a demo of [`examples/tab`](/examples/tab) showing tab completion capabilities. Source code and instructions to run the example can be found in the expandable section below the demo.
 
@@ -371,6 +478,8 @@ Below is a demo of [`examples/tab`](/examples/tab) showing tab completion capabi
 <details>
 
 <summary><b>Source code and running instructions</b></summary>
+
+---
 
 [`examples/tab`](/examples/tab)
 
@@ -398,16 +507,16 @@ completion_cmd() {
   cmd_func no_op
 
   cmd_optd -e --enum -- ENUM_COMP enum_comp "Enum completion"
-  cmd_cpte magic value
+  cmd_vale magic value
   cmd_optd -f --func -- FUNC_COMP func_comp "Function completion, file extensions"
-  cmd_cptf file_extension_completions
+  cmd_valf file_ext_completions
   cmd_argr              PATH_COMP "Path completion"
-  cmd_cptp :files:
+  cmd_valp :files:
 }
 
-file_extension_completions() {
+file_ext_completions() {
   # dynamically complete with extensions from files in current directory
-  shifu_add_cpts "$(ls -1 | grep '\.' | sed 's/.*\.//' | sort -u)"
+  ls -1 | grep '\.' | sed 's/.*\.//' | sort -u
 }
 
 demo_cmd() {
@@ -437,9 +546,11 @@ eval "$(examples/tab --tab-completion zsh)"
 
 then tabbing along to the beat.
 
+---
+
 </details>
 
-### Enable
+#### Enable
 
 1. Ensure your CLI is in a directory on your shell's `PATH`
 1. Ensure your CLI has access to shifu; either by putting shifu in the same `PATH` directory as your CLI or adding shifu to another `PATH` directory
@@ -481,10 +592,10 @@ These instructions can also be found by running
   | **Features**                   |          |          |            |        |
   | Argument parsing               | ✓        | ✓        | ✓          | ✓      |
   | Subcommand dispatch            | ✓        | ✓        |            | ✓      |
+  | Input validation               | ✓        | ✓        | ✓          | ✓      |
   | Tab completion                 | ✓        | ✓        |            | ✓      |
   | Help generation                | ✓        | ✓        | ✓          | ✓      |
   | Man page generation            | ✓        | ✓        |            |        |
-  | Input validation               | ✓        | ✓        | ✓          |        |
   | **Approach**                   |          |          |            |        |
   | Implementation                 | rust     | ruby     | shell      | shell  |
   | Framework form                 | binary   | gem      | script     | script |
@@ -506,10 +617,10 @@ These instructions can also be found by running
 * [Command runner](#command-runner)
 * [Command definition functions](#command-definition-functions)
 * [Option and argument functions](#option-and-argument-functions)
-* [Completion functions](#completion-functions)
+* [Value functions](#value-functions)
 * [Configuration](#configuration)
 * [Miscellaneous](#miscellaneous)
-* [Validation](#validation)
+* [CLI validation](#cli-validation)
 
 ### Command runner
 
@@ -581,13 +692,14 @@ There are six option and argument declaration functions:
 | Argument | `shifu_cmd_argr` | Required positional argument |
 | Argument | `shifu_cmd_args` | Remaining arguments          |
 
-Option functions (`shifu_cmd_optb`, `shifu_cmd_optd`, `shifu_cmd_opto`, `shifu_cmd_optr`) parse flagged arguments into variables. They take one or more flags (e.g. `-v`, `--verbose`) and, for single-value options, `=ENV_VAR` [environment variables](#environment-variables) before a required `--` separator, followed by parsing configuration. Flags must start with `-` (not bare `-` or `--`) and contain only letters, digits, `.`, `_`, or `-`. Argument functions (`shifu_cmd_argr`, `shifu_cmd_args`) parse positional arguments by order of declaration.
+Option functions (`shifu_cmd_optb`, `shifu_cmd_optd`, `shifu_cmd_opto`, `shifu_cmd_optr`) parse flagged arguments into variables. They take one or more flags (e.g. `-v`, `--verbose`) and, for single-value options, `=ENV_VAR` [environment variables](#setting-options-from-environment-variables) before a required `--` separator, followed by parsing configuration. Flags must start with `-` (not bare `-` or `--`) and contain only letters, digits, `.`, `_`, or `-`. Argument functions (`shifu_cmd_argr`, `shifu_cmd_args`) parse positional arguments by order of declaration.
 
 All option and argument functions accept a `variable` argument, the shell variable name that will be set when parsing, and a `help` string used in generated help output.
 
 #### `shifu_cmd_optb`
 * Binary option
 * Variable is assigned a value depending on whether or not the option flag is set
+* Takes no user value, so it does not use [`shifu_cmd_val*`](#value-functions)
 * Signature
   ```sh
   shifu_cmd_optb <flags> -- <variable> <default> <set_value> <help>
@@ -626,9 +738,9 @@ All option and argument functions accept a `variable` argument, the shell variab
   shifu_cmd_opto <flags> -- <variable> <default> <bare_value> <help>
   ```
 * The `<bare_value>` argument sets how the flag takes its value and what a bare flag does; it can be a literal, `:greedy:`, or `:strict:`
-  * a literal (e.g. `always`)
-    * a value attaches with `=` only
-    * a bare flag sets `<variable>` to the literal
+  * A literal (e.g. `always`)
+    * A value attaches with `=` only
+    * A bare flag sets `<variable>` to the literal
     ```sh
     shifu_cmd_opto --color -- COLOR auto always "When to colorize output"
     ```
@@ -639,10 +751,10 @@ All option and argument functions accept a `variable` argument, the shell variab
     cli --color       # COLOR=always
     ```
   * `:greedy:`
-    * greedily consumes the next argument as the value
-    * a value can also attach with `=`
-      * a value beginning with `-` is never consumed as the next argument; use this form instead
-    * a bare flag sets no value, detect it with `shifu_bare_opt`
+    * Greedily consumes the next argument as the value
+    * A value can also attach with `=`
+      * A value beginning with `-` is never consumed as the next argument; use this form instead
+    * A bare flag sets no value, detect it with `shifu_bare_opt`
     ```sh
     shifu_cmd_opto --color -- COLOR auto :greedy: "When to colorize output"
     ```
@@ -653,9 +765,9 @@ All option and argument functions accept a `variable` argument, the shell variab
     cli --color       # shifu_bare_opt COLOR is true
     ```
   * `:strict:`
-    * strictly never consumes the next argument
-    * a value attaches with `=` only
-    * a bare flag sets no value, detect it with `shifu_bare_opt`
+    * Strictly never consumes the next argument
+    * A value attaches with `=` only
+    * A bare flag sets no value, detect it with `shifu_bare_opt`
     ```sh
     shifu_cmd_opto --color -- COLOR auto :strict: "When to colorize output"
     ```
@@ -756,7 +868,7 @@ cli --req x --req y          # DEFAULT has no values;    REQUIRED has values: x,
 cli --def a                  # error: missing required option (--req)
 ```
 
-##### Environment variables
+##### Setting options from environment variables
 
 Options declared with `shifu_cmd_optd`, `shifu_cmd_opto`, and `shifu_cmd_optr` can be set from one or more environment variables by listing `=ENV_VAR` with the flags before the `--` separator. Precedence is `flag > environment variable > default`.
 
@@ -774,7 +886,7 @@ Rules:
 1. Multiple `=ENV_VAR` tokens can be listed (e.g. `=ENV_VAR =ENV`); they are checked in declaration order and the first set variable is used, even if it is empty (`""`)
 1. Generated help lists the environment variable names in declaration order on an `Env Var:` line
 1. Required options (`shifu_cmd_optr`) have no default and still error if neither the flag nor an environment variable is set
-1. Not supported on `shifu_cmd_optb`, `shifu_cmd_argr`, or `shifu_cmd_args`
+1. Not supported on repeatable options (`...`), `shifu_cmd_optb`, `shifu_cmd_argr`, or `shifu_cmd_args`
 
 ##### Positional and remaining argument declaration rules
 
@@ -786,42 +898,73 @@ The option and argument declaration order in a command function matters:
 1. Positional arguments are parsed in declaration order
 1. Options must be declared before any positional arguments, and positional arguments before remaining arguments
 
-### Completion functions
+### Value functions
 
-#### `shifu_cmd_cpte`
-* Enumeration completion
-* Static list of tab completions for the preceding option or argument
+Declare immediately after a value-taking option or argument (`shifu_cmd_optd`, `shifu_cmd_opto`, `shifu_cmd_optr`, `shifu_cmd_argr`, or `shifu_cmd_args`). Not applicable to `shifu_cmd_optb`, which takes no value.
+
+#### `shifu_cmd_vale`
+* Enumeration values
+* Static list of allowed values for the preceding option or argument
+* Adds `Allowed:` to help string
+* Input validation: yes
+* Tab completion: yes
+* Signature
+  ```sh
+  shifu_cmd_vale <value>...
+  ```
 * Example
   ```sh
-  shifu_cmd_cpte debug info warn error
+  shifu_cmd_vale debug info warn error
   ```
 
-#### `shifu_cmd_cptf`
-* Function completion
-* Function to dynamically generate tab completions for the preceding option or argument
-* The function should call [`shifu_add_cpts`](#shifu_add_cpts) to register completions
+#### `shifu_cmd_valf`
+* Function values
+* Function taking no arguments that prints allowed values to stdout, one per line (empty lines are ignored)
+* Executed in a subshell:
+  * Cached per run
+  * Never executed during `--help`
+* Input validation: yes
+* Tab completion: yes
+* Signature
+  ```sh
+  shifu_cmd_valf <function>
+  ```
 * Example
   ```sh
-  shifu_cmd_cptf file_ext_completions
+  shifu_cmd_valf file_ext_completions
 
   file_ext_completions() {
-    shifu_add_cpts "$(ls -1 | sed 's/.*\.//' | sort -u)"
+    ls -1 | sed 's/.*\.//' | sort -u
   }
   ```
 
-#### `shifu_cmd_cptp`
-* Path completion
-* Enable path completions for the preceding option or argument
+#### `shifu_cmd_valp`
+* Path values
+* Filesystem path completions for the preceding option or argument
 * Takes a required mode argument:
   * `:files:` - complete files and directories
   * `:dirs:` - complete directories only. Note: in zsh, after navigating into a directory with no subdirectories, the completion system falls back to showing files. This is standard zsh behavior and differs from bash, which strictly shows only directories.
   * `:glob: "pattern"` - complete files matching a glob pattern
-* Examples
+* Input validation: no (does not validate existence at runtime)
+* Tab completion: yes
+* Signature
   ```sh
-  shifu_cmd_cptp :files:
-  shifu_cmd_cptp :dirs:
-  shifu_cmd_cptp :glob: "*.txt"
+  shifu_cmd_valp <mode> [<pattern>]
   ```
+* Example
+  ```sh
+  shifu_cmd_valp :files:
+  shifu_cmd_valp :dirs:
+  shifu_cmd_valp :glob: "*.txt"
+  ```
+
+#### Notes
+* Validation applies to:
+  * Explicit CLI values
+  * Used `=ENV_VAR` values (not overridden by a CLI flag)
+  * Each item of a repeatable option (`...`)
+  * Positional and remaining arguments
+* Defaults on `shifu_cmd_optd`/`shifu_cmd_opto` and bare `shifu_cmd_opto` values are skipped at runtime
 
 ### Configuration
 
@@ -865,7 +1008,7 @@ Shifu has a few variables that can be set after sourcing to change default behav
 
 #### `shifu_bare_opt`
 * Returns 0 when the given variable's [`shifu_cmd_opto`](#shifu_cmd_opto) flag is bare (passed alone with no value), 1 otherwise
-    * Holds even for a literal `<bare_value>`, so a bare flag stays distinguishable from the same value passed explicitly
+  * Holds even for a literal `<bare_value>`, so a bare flag stays distinguishable from the same value passed explicitly
 * Call in the leaf function to detect a bare flag
 * Example
   ```sh
@@ -876,16 +1019,6 @@ Shifu has a few variables that can be set after sourcing to change default behav
       list_modes
       exit 1
     fi
-  }
-  ```
-
-#### `shifu_add_cpts`
-* Registers one or more strings to add as completions
-* Must only be called within functions passed to `shifu_cmd_cptf`
-* Example
-  ```sh
-  dynamic_completions() {
-    shifu_add_cpts "$(func_to_get_completions)"
   }
   ```
 
@@ -904,7 +1037,7 @@ Shifu has a few variables that can be set after sourcing to change default behav
   }
   ```
 
-### Validation
+### CLI validation
 
 Shifu can validate if your CLI is configured correctly according to its rules without running it on every possible combination of inputs. These checks do not run during normal CLI usage, so running validation helps ensure end users will not encounter cryptic or confusing error messages due to a shifu misconfiguration.
 
@@ -938,8 +1071,8 @@ Validation checks:
   * `shifu_cmd_argr` variable names must be valid shell identifiers
   * No arguments after `shifu_cmd_args`
   * `shifu_cmd_args` can only be declared once
-* Completion functions: `shifu_cmd_cpt*`
-  * Only one completion per option or argument
-  * `shifu_cmd_cptf` must be a defined function
+* Value functions: `shifu_cmd_val*`
+  * Only one value function per option or argument
+  * `shifu_cmd_valf` must be a defined function
 * Help flags: `shifu_help_flags`
   * Follow the same rules as option flags

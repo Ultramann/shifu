@@ -44,15 +44,16 @@
 #   shifu_cmd_args <help>
 #     remaining arguments passed to cmd function (leaf only)
 #
-# Completion functions
-# > attach to the most recent option/argument
+# Value functions
+# > attach to the most recent value-taking option/argument (not optb)
 #
-#   shifu_cmd_cpte <word>...
-#     complete from enumerated words
-#   shifu_cmd_cptf <function>
-#     complete with output of <function>
-#   shifu_cmd_cptp :files: | :dirs: | :glob: <pattern>
-#     complete paths
+#   shifu_cmd_vale <value>...
+#     validate and tab complete from enumerated values; adds Allowed: to help
+#   shifu_cmd_valf <function>
+#     validate and tab complete from stdout lines of <function> (subshell,
+#     cached per option/arg per run, skipped during --help)
+#   shifu_cmd_valp :files: | :dirs: | :glob: <pattern>
+#     tab complete filesystem paths (completion-only, not validated)
 #
 # Miscellaneous
 #   shifu_itr_list <var>
@@ -62,12 +63,10 @@
 #   shifu_bare_opt <var>
 #     returns 0 when <var>'s opto flag was passed bare, 1 otherwise;
 #     call in the leaf function
-#   shifu_add_cpts <word>...
-#     append words to completions; used inside cptf functions
 #   shifu_less
 #     define unprefixed aliases (cmd_name, cmd_optb, ...) for terser scripts
 #
-# Validation
+# CLI validation
 #   --shifu-validate
 #     pass to CLI to check configuration without running commands
 #
@@ -184,17 +183,24 @@ shifu_cmd_args() {
   _shifu_cmd_args "$@"
 }
 
-shifu_cmd_cpte() {
+shifu_cmd_vale() {
   [ ${shifu_mode:-0} -eq $shifu_mode_validate ] && { _shifu_validate_comp; return; }
-  _shifu_comp_case_arm "shifu_add_cpts $*"
+  if [ ${shifu_mode:-0} -eq $shifu_mode_args_run ]; then
+    _shifu_register_vale "$@"
+    _shifu_append_allowed_help "$@"
+    return
+  fi
+  [ ${shifu_mode:-0} -eq $shifu_mode_help_run ] && { _shifu_append_allowed_help "$@"; return; }
+  _shifu_comp_case_arm "_shifu_comp_add $*"
 }
 
-shifu_cmd_cptf() {
+shifu_cmd_valf() {
   [ ${shifu_mode:-0} -eq $shifu_mode_validate ] && { _shifu_validate_comp "$1"; return; }
-  _shifu_comp_case_arm "$1"
+  [ ${shifu_mode:-0} -eq $shifu_mode_args_run ] && { _shifu_register_valf "$1"; return; }
+  _shifu_comp_case_arm "_shifu_comp_add_fn $1"
 }
 
-shifu_cmd_cptp() {
+shifu_cmd_valp() {
   [ ${shifu_mode:-0} -eq $shifu_mode_validate ] && { _shifu_validate_comp; return; }
   case ${1:-} in
     :files:) shifu_tmp_sentinel=SHIFU_COMP_PATH_FILES ;;
@@ -202,7 +208,7 @@ shifu_cmd_cptp() {
     :glob:)  [ -z "${2:-}" ] && return; shifu_tmp_sentinel="SHIFU_COMP_PATH_GLOB:$2" ;;
     *) return ;;
   esac
-  _shifu_comp_case_arm "shifu_add_cpts \"$shifu_tmp_sentinel\""
+  _shifu_comp_case_arm "_shifu_comp_add \"$shifu_tmp_sentinel\""
 }
 
 shifu_list_delim='#=|=#'
@@ -227,10 +233,71 @@ shifu_bare_opt() {
   eval "[ \"\${_shifu_bare_$1:-}\" = true ]"
 }
 
-shifu_add_cpts() {
+_shifu_comp_add() {
   for completion in "$@"; do
     _shifu_list_append shifu_completions "$completion"
   done
+}
+
+_shifu_comp_add_fn() {
+  shifu_comp_out="$($1)"
+  while IFS= read -r shifu_comp_line || [ -n "$shifu_comp_line" ]; do
+    [ -n "$shifu_comp_line" ] && _shifu_list_append shifu_completions "$shifu_comp_line"
+  done <<EOF
+$shifu_comp_out
+EOF
+}
+
+_shifu_init_val() {
+  shifu_last_val_key="$1"
+  eval "_shifu_val_kind_${1}=; _shifu_val_label_${1}=\$2"
+}
+
+_shifu_register_vale() {
+  [ -n "${shifu_last_val_key:-}" ] && [ $# -gt 0 ] || return 0
+  shifu_val_list=""
+  for shifu_val_item in "$@"; do
+    shifu_val_list="${shifu_val_list}${shifu_val_item}${shifu_list_delim}"
+  done
+  eval "_shifu_val_kind_${shifu_last_val_key}=e; _shifu_val_data_${shifu_last_val_key}=\$shifu_val_list"
+}
+
+_shifu_register_valf() {
+  [ -n "${shifu_last_val_key:-}" ] && [ -n "${1:-}" ] || return 0
+  eval "_shifu_val_kind_${shifu_last_val_key}=f; _shifu_val_data_${shifu_last_val_key}=\$1"
+}
+
+_shifu_check_val() {
+  eval "shifu_check_kind=\${_shifu_val_kind_${1}:-}"
+  [ -n "$shifu_check_kind" ] || return 0
+  eval "shifu_check_data=\${_shifu_val_data_${1}:-}; shifu_check_label=\${_shifu_val_label_${1}:-}"
+  if [ "$shifu_check_kind" = f ]; then
+    shifu_check_out="$("$shifu_check_data")"
+    shifu_check_data=""
+    while IFS= read -r shifu_check_line || [ -n "$shifu_check_line" ]; do
+      [ -n "$shifu_check_line" ] && shifu_check_data="${shifu_check_data}${shifu_check_line}${shifu_list_delim}"
+    done <<EOF
+$shifu_check_out
+EOF
+    eval "_shifu_val_kind_${1}=e; _shifu_val_data_${1}=\$shifu_check_data"
+  fi
+  shifu_check_allowed=""
+  while [ -n "$shifu_check_data" ]; do
+    shifu_check_item="${shifu_check_data%%$shifu_list_delim*}"
+    shifu_check_data="${shifu_check_data#*$shifu_list_delim}"
+    [ "$2" = "$shifu_check_item" ] && return 0
+    shifu_check_allowed="${shifu_check_allowed:+$shifu_check_allowed, }$shifu_check_item"
+  done
+  if [ -n "$shifu_check_allowed" ]; then
+    _shifu_val_error "Invalid $shifu_check_label value: '$2' (allowed: $shifu_check_allowed)"
+  else
+    _shifu_val_error "Invalid $shifu_check_label value: '$2' (no allowed values)"
+  fi
+}
+
+_shifu_val_error() {
+  printf '%s\n' "$1" >&2
+  exit 1
 }
 
 shifu_less() {
@@ -245,12 +312,11 @@ shifu_less() {
   cmd_optr() { shifu_cmd_optr "$@"; }
   cmd_argr() { shifu_cmd_argr "$@"; }
   cmd_args() { shifu_cmd_args "$@"; }
-  cmd_cpte() { shifu_cmd_cpte "$@"; }
-  cmd_cptf() { shifu_cmd_cptf "$@"; }
-  cmd_cptp() { shifu_cmd_cptp "$@"; }
+  cmd_vale() { shifu_cmd_vale "$@"; }
+  cmd_valf() { shifu_cmd_valf "$@"; }
+  cmd_valp() { shifu_cmd_valp "$@"; }
   itr_list() { shifu_itr_list "$@"; }
   bare_opt() { shifu_bare_opt "$@"; }
-  add_cpts() { shifu_add_cpts "$@"; }
 }
 
 # helpers
@@ -284,6 +350,7 @@ _shifu_run() {
   _shifu_load_cur_cmd "$1"
   shifu_cmd="$1"; shift
   shifu_required_variables=""
+  shifu_env_val_vars=""
   shifu_defer_short_bin=""
   shifu_defer_short_val=""
   while [ $# -ne 0 -a -n "${shifu_cmd_subs:-}" ]; do
@@ -315,6 +382,7 @@ _shifu_parse_args() {
   shifu_arg_stmt=""
   shifu_parse_eager="$1"; shifu_cmd="$2"; shift 2
   [ "$shifu_parse_eager" = true ] && shifu_required_variables_eager=""
+  [ "$shifu_parse_eager" = true ] && shifu_env_val_vars_eager=""
   shifu_required_positionals=""
   _shifu_case_open
   _shifu_case_inline_deferred
@@ -335,6 +403,14 @@ _shifu_parse_args() {
     _shifu_unparsed=$(($# - _shifu_remaining_count))
     [ $_shifu_unparsed -eq $_shifu_n_args ] && _shifu_case_loop_error
     _shifu_n_args=$_shifu_unparsed
+  done
+  if [ "$shifu_parse_eager" = true ]; then
+    _shifu_set_for_looping shifu_env_vars shifu_env_val_vars_eager
+  else
+    _shifu_set_for_looping shifu_env_vars shifu_env_val_vars
+  fi
+  for shifu_env_var in $shifu_env_vars; do
+    eval "[ \"\${_shifu_set_${shifu_env_var}:-}\" = true ] || _shifu_check_val $shifu_env_var \"\$$shifu_env_var\""
   done
   if [ "$shifu_parse_eager" = true ]; then
     _shifu_set_for_looping shifu_req_variables shifu_required_variables_eager
@@ -370,6 +446,8 @@ _shifu_parse_init() {
   shifu_short_bin=""
   shifu_short_val=""
   _shifu_args_parsed=0
+  shifu_last_val_key=""
+  shifu_help_target=""
 }
 
 _shifu_ack_arg() {
@@ -378,6 +456,10 @@ _shifu_ack_arg() {
 
 _shifu_mark_bare() {
   eval "_shifu_bare_$1=true"
+}
+
+_shifu_mark_set() {
+  eval "_shifu_set_$1=true"
 }
 
 _shifu_clear_cmd_vars() {
@@ -392,6 +474,7 @@ _shifu_help() {
   shifu_mode=$shifu_mode_help_run
   _shifu_clear_cmd_vars
   shifu_help_stage=0
+  shifu_help_target=""
   _shifu_invoke_cmd "$1"
   [ -n "$shifu_cmd_func" ] && shifu_help_options="${shifu_help_options:-}${shifu_defer_help:-}"
   [ -n "${shifu_help_display:-}" ] && \
@@ -434,18 +517,18 @@ _shifu_opt_build() {
   shifu_build_sep="$3"
   shift 3
   shifu_opt_env=""
+  shifu_opt_flags=""
   shifu_opt_count=1
-  shifu_opt_has_flag=false
   while [ $# -gt 0 ] && [ "$1" != -- ]; do
     case "$1" in
       "="*) shifu_opt_env="${shifu_opt_env:+$shifu_opt_env }${1#=}" ;;
       *)
-        if [ "$shifu_opt_has_flag" = false ]; then
+        if [ -z "$shifu_opt_flags" ]; then
           eval "$shifu_build_var=\"\${$shifu_build_var:-}$shifu_build_prefix\$1\""
-          shifu_opt_has_flag=true
         else
           eval "$shifu_build_var=\"\$$shifu_build_var$shifu_build_sep\$1\""
         fi
+        shifu_opt_flags="${shifu_opt_flags:+$shifu_opt_flags/}$1"
         ;;
     esac
     shifu_opt_count=$((shifu_opt_count + 1))
@@ -533,7 +616,7 @@ _shifu_opt_build_comp_defer_parse() {
 }
 
 # Construct the completion case arm for the current option/arg. $1 is a command
-# fragment (e.g. shifu_add_cpts ... or a user fn) run when that arm is eval'd
+# fragment (e.g. _shifu_comp_add ... or _shifu_comp_add_fn fn) run when that arm is eval'd
 _shifu_comp_case_arm() {
   [ ${shifu_mode:-0} -ne $shifu_mode_args_comp ] && return
   if [ ${shifu_parse_stage:-0} -ge 2 ]; then
@@ -573,6 +656,7 @@ _shifu_comp_positional_close() {
 }
 
 _shifu_cmd_optb() {
+  shifu_help_target=""
   case ${shifu_mode:-0} in
     $shifu_mode_help_run)
       [ "$shifu_arg_scope" = defer ] && return 0
@@ -586,6 +670,7 @@ _shifu_cmd_optb() {
       shift $shifu_opt_count
       _shifu_var_default "$1" "$2"
       _shifu_case_arm_flag "$1" "$3"
+      shifu_last_val_key=""
       [ "$shifu_arg_scope" = defer ] && \
         shifu_defer_help="${shifu_defer_help:-}\n    $4\n    Default: $2, set: $3"
       ;;
@@ -606,20 +691,23 @@ _shifu_cmd_optb() {
 }
 
 _shifu_cmd_optd() {
+  shifu_help_target=""
   case ${shifu_mode:-0} in
     $shifu_mode_help_run)
       [ "$shifu_arg_scope" = defer ] && return 0
       _shifu_opt_help_parse "$@"
       shift $shifu_opt_count
       shifu_help_options="$shifu_help_options [$1]\n    $3"
-      _shifu_append_default_help shifu_help_options "$2"
       _shifu_append_env_help shifu_help_options
+      _shifu_append_default_help shifu_help_options "$2"
+      shifu_help_target=shifu_help_options
       ;;
     $shifu_mode_args_run)
       _shifu_case_arm_begin "$shifu_arg_scope" "$@"
       _shifu_collect_short_val "$@"
       shift $shifu_opt_count
       _shifu_strip_list_suffix "$1"
+      _shifu_init_val "$shifu_list_var" "$shifu_opt_flags"
       if [ "$shifu_is_list" = true ]; then
         _shifu_var_list "$shifu_list_var" "$2"
         _shifu_case_arm_append "$shifu_list_var"
@@ -629,8 +717,9 @@ _shifu_cmd_optd() {
       fi
       if [ "$shifu_arg_scope" = defer ]; then
         shifu_defer_help="${shifu_defer_help:-} [$1]\n    $3"
-        _shifu_append_default_help shifu_defer_help "$2"
         _shifu_append_env_help shifu_defer_help
+        _shifu_append_default_help shifu_defer_help "$2"
+        shifu_help_target=shifu_defer_help
       fi
       ;;
     $shifu_mode_args_comp)
@@ -652,19 +741,22 @@ _shifu_cmd_optd() {
 }
 
 _shifu_cmd_opto() {
+  shifu_help_target=""
   case ${shifu_mode:-0} in
     $shifu_mode_help_run)
       [ "$shifu_arg_scope" = defer ] && return 0
       _shifu_opt_help_parse "$@"
       shift $shifu_opt_count
       shifu_help_options="$shifu_help_options [$1]\n    $4"
-      _shifu_append_default_help shifu_help_options "$2"
       _shifu_append_env_help shifu_help_options
+      _shifu_append_default_help shifu_help_options "$2"
+      shifu_help_target=shifu_help_options
       ;;
     $shifu_mode_args_run)
       _shifu_case_arm_begin "$shifu_arg_scope" "$@"
       _shifu_collect_opto_short "$@"
       shift $shifu_opt_count
+      _shifu_init_val "$1" "$shifu_opt_flags"
       _shifu_var_env_default "$1" "$2"
       case "$3" in
         :greedy:) _shifu_case_arm_opto_greedy "$1" ;;
@@ -673,8 +765,9 @@ _shifu_cmd_opto() {
       esac
       if [ "$shifu_arg_scope" = defer ]; then
         shifu_defer_help="${shifu_defer_help:-} [$1]\n    $4"
-        _shifu_append_default_help shifu_defer_help "$2"
         _shifu_append_env_help shifu_defer_help
+        _shifu_append_default_help shifu_defer_help "$2"
+        shifu_help_target=shifu_defer_help
       fi
       ;;
     $shifu_mode_args_comp)
@@ -702,6 +795,7 @@ _shifu_cmd_opto() {
 }
 
 _shifu_cmd_optr() {
+  shifu_help_target=""
   case ${shifu_mode:-0} in
     $shifu_mode_help_run)
       [ "$shifu_arg_scope" = defer ] && return 0
@@ -709,27 +803,28 @@ _shifu_cmd_optr() {
       shift $shifu_opt_count
       shifu_help_options="$shifu_help_options $1\n    $2\n    Required"
       _shifu_append_env_help shifu_help_options
+      shifu_help_target=shifu_help_options
       ;;
     $shifu_mode_args_run)
       _shifu_case_arm_begin "$shifu_arg_scope" "$@"
       _shifu_collect_short_val "$@"
-      shifu_req_flags=""
-      _shifu_opt_build shifu_req_flags '' '/' "$@"
       shift $shifu_opt_count
       _shifu_strip_list_suffix "$1"
+      _shifu_init_val "$shifu_list_var" "$shifu_opt_flags"
       if [ "$shifu_is_list" = true ]; then
         _shifu_var_set "$shifu_list_var" ""
         unset "$shifu_list_var" "${shifu_list_var}_LIST"
-        _shifu_var_require "${shifu_list_var}_LIST" "$shifu_req_flags"
+        _shifu_var_require "${shifu_list_var}_LIST" "$shifu_opt_flags"
         _shifu_case_arm_append "$shifu_list_var"
       else
-        _shifu_var_require "$1" "$shifu_req_flags"
+        _shifu_var_require "$1" "$shifu_opt_flags"
         _shifu_case_arm_value "$1"
         _shifu_var_env_seed "$1"
       fi
       if [ "$shifu_arg_scope" = defer ]; then
         shifu_defer_help="${shifu_defer_help:-} $1\n    $2\n    Required"
         _shifu_append_env_help shifu_defer_help
+        shifu_help_target=shifu_defer_help
       fi
       ;;
     $shifu_mode_args_comp)
@@ -751,11 +846,13 @@ _shifu_cmd_optr() {
 }
 
 _shifu_cmd_argr() {
+  shifu_help_target=""
   case ${shifu_mode:-0} in
     $shifu_mode_help_run)
       [ $shifu_help_stage -lt 1 ] && shifu_help_stage=1
       shifu_help_usage="${shifu_help_usage:-} $1"
       shifu_help_arguments="${shifu_help_arguments:-}\n  $1\n    $2"
+      shifu_help_target=shifu_help_arguments
       ;;
     $shifu_mode_args_run)
       if [ $shifu_parse_stage -eq 0 ]; then
@@ -765,6 +862,7 @@ _shifu_cmd_argr() {
       fi
       _shifu_var_default "$1" ""
       _shifu_var_require_pos "$1"
+      _shifu_init_val "$1" "$1"
       _shifu_case_arm_positional "$1"
       ;;
     $shifu_mode_args_comp)
@@ -780,16 +878,19 @@ _shifu_cmd_argr() {
 }
 
 _shifu_cmd_args() {
+  shifu_help_target=""
   case ${shifu_mode:-0} in
     $shifu_mode_help_run)
       shifu_help_stage=2
       shifu_help_usage="${shifu_help_usage:-} ...[REMAINING]"
       shifu_help_arguments="${shifu_help_arguments:-}\n  REMAINING\n    $1"
+      shifu_help_target=shifu_help_arguments
       ;;
     $shifu_mode_args_run)
       [ $shifu_parse_stage -eq 0 ] && _shifu_case_arm_invalid
       shifu_parse_stage=2
       shifu_remaining_declared=true
+      _shifu_init_val 0 REMAINING
       ;;
     $shifu_mode_args_comp)
       _shifu_opt_comp_preamble
@@ -1092,8 +1193,7 @@ _shifu_collect_opto_short() {
 #   _shifu_case_arm_bundle                    emit the -XYZ bundle arm, just before -*) so exact arms win
 #   _shifu_case_arm_invalid                   emit the bundle arm + invalid-option arm, open the positional branch
 #   _shifu_case_close                         finish the statement (default arm + esac)
-#   _shifu_case_arm_begin <scope> ..          open an option arm: select eager/defer buffer +
-#                                             escaping ($shifu_case_val), emit the flag pattern
+#   _shifu_case_arm_begin <scope> ..          open an option arm: select eager/defer buffer, emit the flag pattern
 #   _shifu_case_arm_flag <var> <set_val>      binary-option body
 #   _shifu_case_arm_value <var>               value-option body (value guard + assign + =-forms)
 #   _shifu_case_arm_append <list_var>         repeatable-option body (value guard + list append + =-forms)
@@ -1112,7 +1212,8 @@ _shifu_case_open() {
 
 _shifu_case_inline_deferred() {
   [ "$shifu_parse_eager" = false -a -n "${shifu_defer_case:-}" ] || return 0
-  _shifu_append_on_new_line shifu_case_stmt "  ${shifu_defer_case:-}"
+  shifu_case_stmt="$shifu_case_stmt
+  $shifu_defer_case"
 }
 
 _shifu_case_arm_help() {
@@ -1160,7 +1261,7 @@ _shifu_case_close() {
   elif [ "$shifu_remaining_declared" = true ]; then
     shifu_case_stmt="$shifu_case_stmt
     eval \"\$shifu_arg_stmt\" ;;"
-    shifu_arg_stmt="_shifu_remaining=\"\$1\"; shift; set -- \"\$@\" \"\$_shifu_remaining\"; _shifu_remaining_count=\$((_shifu_remaining_count + 1))"
+    shifu_arg_stmt="_shifu_check_val 0 \"\$1\"; _shifu_remaining=\"\$1\"; shift; set -- \"\$@\" \"\$_shifu_remaining\"; _shifu_remaining_count=\$((_shifu_remaining_count + 1))"
   else
     if [ "$shifu_parse_eager" = true ]; then
       _shifu_append_on_new_line shifu_case_stmt "    break;;"
@@ -1181,13 +1282,11 @@ _shifu_case_write() {
 }
 
 _shifu_case_arm_begin() {
-  shifu_case_scope=$1; shift
-  shifu_eq_saved_args="$*"
-  if [ "$shifu_case_scope" = eager ]; then
-    shifu_case_buf=shifu_case_stmt; shifu_case_val='$2'
+  [ "$1" = eager ] && shifu_case_buf=shifu_case_stmt || shifu_case_buf=shifu_defer_case
+  shift; shifu_eq_saved_args="$*"
+  if [ "$shifu_case_buf" = shifu_case_stmt ]; then
     _shifu_opt_case_parse "$@"
   else
-    shifu_case_buf=shifu_defer_case; shifu_case_val='\$2'
     _shifu_opt_defer_parse "$@"
   fi
 }
@@ -1198,32 +1297,28 @@ _shifu_case_arm_flag() {
 
 _shifu_case_arm_value() {
   _shifu_case_require_value
-  _shifu_case_write " $1=$shifu_case_val; shift 2; _shifu_ack_arg 2 ;;"
+  _shifu_case_write " _shifu_check_val $1 \"\$2\"; $1=\$2; _shifu_mark_set $1; shift 2; _shifu_ack_arg 2 ;;"
   _shifu_case_arm_equals value "$1"
 }
 
 _shifu_case_arm_append() {
   _shifu_case_require_value
-  _shifu_case_write " _shifu_append_list ${1}_LIST \"$shifu_case_val\"; shift 2; _shifu_ack_arg 2 ;;"
+  _shifu_case_write " _shifu_check_val $1 \"\$2\"; _shifu_append_list ${1}_LIST \"\$2\"; shift 2; _shifu_ack_arg 2 ;;"
   _shifu_case_arm_equals append "$1"
 }
 
 _shifu_case_arm_opto_literal() {
-  _shifu_case_write ") $1=$2; _shifu_mark_bare $1; shift; _shifu_ack_arg ;;"
+  _shifu_case_write ") $1=$2; _shifu_mark_bare $1; _shifu_mark_set $1; shift; _shifu_ack_arg ;;"
   _shifu_case_arm_equals value "$1"
 }
 
 _shifu_case_arm_opto_greedy() {
-  if [ "$shifu_case_scope" = eager ]; then
-    shifu_case_stmt="$shifu_case_stmt) if [ \$((\$# - _shifu_remaining_count)) -ge 2 ] && case \$2 in -*) false ;; *) true ;; esac; then $1=\$2; shift 2; _shifu_ack_arg 2; else _shifu_mark_bare $1; shift; _shifu_ack_arg; fi ;;"
-  else
-    shifu_defer_case="${shifu_defer_case:-}) if [ \\\$((\\\$# - _shifu_remaining_count)) -ge 2 ] && case \\\$2 in -*) false ;; *) true ;; esac; then $1=\\\$2; shift 2; _shifu_ack_arg 2; else _shifu_mark_bare $1; shift; _shifu_ack_arg; fi ;;"
-  fi
+  _shifu_case_write ") if [ \$((\$# - _shifu_remaining_count)) -ge 2 ] && case \$2 in -*) false ;; *) true ;; esac; then _shifu_check_val $1 \"\$2\"; $1=\$2; shift 2; _shifu_ack_arg 2; else _shifu_mark_bare $1; shift; _shifu_ack_arg; fi; _shifu_mark_set $1 ;;"
   _shifu_case_arm_equals value "$1"
 }
 
 _shifu_case_arm_opto_strict() {
-  _shifu_case_write ") _shifu_mark_bare $1; shift; _shifu_ack_arg ;;"
+  _shifu_case_write ") _shifu_mark_bare $1; _shifu_mark_set $1; shift; _shifu_ack_arg ;;"
   _shifu_case_arm_equals value "$1"
 }
 
@@ -1235,14 +1330,14 @@ _shifu_case_positional_open() {
 
 _shifu_case_arm_positional() {
   shifu_arg_stmt="$shifu_arg_stmt
-  $shifu_pos_count) $1=\$1 ;;"
+  $shifu_pos_count) _shifu_check_val $1 \"\$1\"; $1=\$1 ;;"
   shifu_pos_count=$((shifu_pos_count + 1))
 }
 
 _shifu_case_positional_close() {
   if [ "$shifu_remaining_declared" = true ]; then
     shifu_arg_stmt="$shifu_arg_stmt
-  *) _shifu_remaining=\"\$1\"; shift; set -- \"\$@\" \"\$_shifu_remaining\"; _shifu_remaining_count=\$((_shifu_remaining_count + 1)) ;;"
+  *) _shifu_check_val 0 \"\$1\"; _shifu_remaining=\"\$1\"; shift; set -- \"\$@\" \"\$_shifu_remaining\"; _shifu_remaining_count=\$((_shifu_remaining_count + 1)) ;;"
   else
     shifu_arg_stmt="$shifu_arg_stmt
   *) _shifu_error \"Unexpected positional: \$1\" \"\$shifu_cmd\" ;;"
@@ -1253,31 +1348,21 @@ if [ \$_shifu_pos_idx -lt $shifu_pos_count ]; then _shifu_pos_idx=\$((_shifu_pos
 }
 
 _shifu_case_require_value() {
-  if [ "$shifu_case_scope" = eager ]; then
-    shifu_case_stmt="$shifu_case_stmt) [ \$((\$# - _shifu_remaining_count)) -lt 2 ] && _shifu_error \"Option \$1 requires a value\" \"\$shifu_cmd\";"
-  else
-    shifu_defer_case="${shifu_defer_case:-}) [ \\\$((\\\$# - _shifu_remaining_count)) -lt 2 ] && _shifu_error \\\"Option \\\$1 requires a value\\\" \\\"\\\$shifu_cmd\\\";"
-  fi
+  _shifu_case_write ") [ \$((\$# - _shifu_remaining_count)) -lt 2 ] && _shifu_error \"Option \$1 requires a value\" \"\$shifu_cmd\";"
 }
 
 _shifu_case_arm_equals() {
-  shifu_eq_kind="$1"; shifu_eq_var="$2"
-  if [ "$shifu_eq_kind" = append ]; then
-    shifu_eq_body="_shifu_append_list ${shifu_eq_var}_LIST \"\\\${1#*=}\""
+  if [ "$1" = append ]; then
+    shifu_eq_body="_shifu_check_val $2 \"\${1#*=}\"; _shifu_append_list ${2}_LIST \"\${1#*=}\""
   else
-    shifu_eq_body="$shifu_eq_var=\\\${1#*=}"
+    shifu_eq_body="_shifu_check_val $2 \"\${1#*=}\"; $2=\${1#*=}; _shifu_mark_set $2"
   fi
   _shifu_set_for_looping shifu_eq_list shifu_eq_saved_args
   for shifu_eq_flag in $shifu_eq_list; do
     case "$shifu_eq_flag" in
       --) break ;;
-      --*|-?)
-        if [ "$shifu_case_scope" = eager ]; then
-          _shifu_append_on_new_line shifu_case_stmt "  $shifu_eq_flag=*) $shifu_eq_body; shift; _shifu_ack_arg ;;"
-        else
-          shifu_defer_case="$shifu_defer_case
-  $shifu_eq_flag=*) $shifu_eq_body; shift; _shifu_ack_arg ;;"
-        fi ;;
+      --*|-?) _shifu_case_write "
+  $shifu_eq_flag=*) $shifu_eq_body; shift; _shifu_ack_arg ;;" ;;
     esac
   done
 }
@@ -1289,6 +1374,7 @@ _shifu_case_arm_equals() {
 #   _shifu_var_list <name> <first>          seed a repeatable (list) var
 #   _shifu_var_env_default <name> <value>   set a var from env if set, else default
 #   _shifu_var_env_seed <name>              set a var from env if set, else leave unset
+#   _shifu_var_env_set <name>               set a var from $shifu_env_val and queue for validation
 
 _shifu_var_default() {
   _shifu_var_set "$1" "$2"
@@ -1313,7 +1399,7 @@ _shifu_var_list() {
 
 _shifu_var_env_default() {
   if _shifu_resolve_env; then
-    _shifu_var_set "$1" "$shifu_env_val"
+    _shifu_var_env_set "$1"
   else
     _shifu_var_set "$1" "$2"
   fi
@@ -1321,7 +1407,17 @@ _shifu_var_env_default() {
 
 _shifu_var_env_seed() {
   if _shifu_resolve_env; then
-    _shifu_var_set "$1" "$shifu_env_val"
+    _shifu_var_env_set "$1"
+  fi
+}
+
+_shifu_var_env_set() {
+  _shifu_var_set "$1" "$shifu_env_val"
+  eval "_shifu_set_$1="
+  if [ "$shifu_parse_eager" = true ] && [ "$shifu_arg_scope" = eager ]; then
+    _shifu_list_append shifu_env_val_vars_eager "$1"
+  else
+    _shifu_list_append shifu_env_val_vars "$1"
   fi
 }
 
@@ -1369,6 +1465,15 @@ _shifu_append_env_help() {
   _shifu_env_display
   [ -n "$shifu_env_display" ] && \
     eval "$1=\"\$$1\n    Env Var: \$shifu_env_display\""
+}
+
+_shifu_append_allowed_help() {
+  [ -n "${shifu_help_target:-}" ] && [ $# -gt 0 ] || return 0
+  shifu_allowed_display=""
+  for shifu_allowed_item in "$@"; do
+    shifu_allowed_display="${shifu_allowed_display:+$shifu_allowed_display, }$shifu_allowed_item"
+  done
+  eval "${shifu_help_target}=\"\$${shifu_help_target}\n    Allowed: \$shifu_allowed_display\""
 }
 
 # string/list helpers
@@ -1507,9 +1612,9 @@ _shifu_validate_args() {
 }
 
 _shifu_validate_comp() {
-  [ "$shifu_arg_completion_set" = true ] && _shifu_validation_error "can only add one completion per argument"
+  [ "$shifu_arg_completion_set" = true ] && _shifu_validation_error "can only add one value function per argument"
   if [ $# -gt 0 ]; then
-    command -v "$1" >/dev/null 2>&1 || _shifu_validation_error "undefined completion function '$1'"
+    command -v "$1" >/dev/null 2>&1 || _shifu_validation_error "undefined value function '$1'"
   fi
   shifu_arg_completion_set=true
 }
